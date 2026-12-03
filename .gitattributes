@@ -144,3 +144,7 @@
 *.stl                filter=lfs diff=lfs merge=lfs -text
 *.nc                 filter=lfs diff=lfs merge=lfs -text
 *.mat                filter=lfs diff=lfs merge=lfs -text
+
+# Small learning assets must work in standard production checkouts.
+/public/audio/*.mp3  -filter -diff -merge -text
+/public/images/bloom-desk.webp -filter -diff -merge -text

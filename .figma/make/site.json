@@ -1,5 +1,7 @@
 {
-  "description": "Turns Markdown documents into complete web applications, helping users quickly transform written content into a polished, usable web experience.",
+  "title": "Bloom English — Học chậm, hiểu sâu",
+  "description": "Học tiếng Anh mỗi ngày và luyện thi Aptis B1, B2, C1 với bài tập, đề mô phỏng và theo dõi tiến độ.",
+  "language": "vi",
   "robots": {
     "index": false
   },
