@@ -2916,3 +2916,79 @@ audio {
 .app-shell[data-motion="off"] .orb {
   transform: none;
 }
+
+.practice-launcher {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 16px;
+  padding: clamp(12px, 2vw, 20px);
+}
+.practice-launcher h2 {
+  margin: 0;
+  font: 600 clamp(18px, 2.4vw, 23px)/1.25 var(--serif);
+}
+.practice-launcher p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.practice-launcher-copy > span {
+  display: block;
+  margin-top: 6px;
+  color: var(--accent-deep);
+  font-size: 13px;
+  font-weight: 600;
+}
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.practice-launcher .button, .question-help.button, .practice-empty .button {
+  min-height: 44px;
+}
+.practice-empty .practice-actions {
+  justify-content: center;
+}
+.question-tools {
+  margin: 0 0 12px;
+}
+.question-hint {
+  margin: 10px 0 14px;
+  padding: 12px;
+  background: var(--accent-pale);
+  color: var(--accent-deep);
+  border-radius: 10px;
+}
+.question-hint p {
+  margin: 4px 0 0;
+}
+.dialog .question-hint + .theory-article {
+  margin-bottom: 12px;
+}
+.review-card .choices, .review-order {
+  margin-top: 10px;
+}
+.review-order {
+  padding-left: 24px;
+  list-style: upper-alpha;
+}
+#review {
+  scroll-margin-top: 75px;
+}
+
+@media (max-width: 660px) {
+  .practice-launcher {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 9px 12px;
+  }
+  .practice-launcher .practice-actions {
+    grid-column: 1 / -1;
+  }
+  .practice-launcher .practice-actions .button {
+    flex: 1 1 auto;
+  }
+}

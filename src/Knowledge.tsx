@@ -14,6 +14,7 @@ import { useState } from "react";
 import { levels, type Level } from "./content";
 import { getKnowledge, knowledge, type Chapter, type KnowledgeEntry } from "./knowledge-data";
 import { Dialog, IconBox } from "./ui";
+import { availableQuestions } from "./practice-bank";
 
 const chapters = {
   grammar: {
@@ -92,16 +93,22 @@ function Article({ item }: { item: KnowledgeEntry }) {
 export function TheoryLink({
   id,
   label = "Xem lại lý thuyết liên quan",
+  hint,
 }: {
   id: string;
   label?: string;
+  hint?: string;
 }) {
   const [open, setOpen] = useState(false);
   const item = getKnowledge(id);
   if (!item) return null;
   return (
     <>
-      <button type="button" className="text-button theory-link" onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className={hint ? "button button-secondary question-help" : "text-button theory-link"}
+        onClick={() => setOpen(true)}
+      >
         <BookOpen size={15} /> {label} <ArrowRight size={14} />
       </button>
       {open && (
@@ -109,7 +116,14 @@ export function TheoryLink({
           <p className="metadata">
             {chapters[item.chapter].label} · {item.level}
           </p>
+          {hint && (
+            <div className="question-hint">
+              <strong>Gợi ý cách làm</strong>
+              <p>{hint}</p>
+            </div>
+          )}
           <Article item={item} />
+          {hint && <div className="end"><button className="button button-primary" onClick={() => setOpen(false)}>Quay lại câu hỏi</button></div>}
         </Dialog>
       )}
     </>
@@ -128,15 +142,27 @@ export default function Knowledge({
   reviewed,
   onBookmark,
   onReviewed,
+  seen,
+  practiceLevel,
+  onPractice,
 }: {
   bookmarks: string[];
   reviewed: string[];
   onBookmark: (id: string) => void;
   onReviewed: (id: string) => void;
+  seen: ReadonlySet<string>;
+  practiceLevel: Level;
+  onPractice: (id: string, level: Level) => void;
 }) {
   const [chapter, setChapter] = useState<Chapter | "all" | "saved">("all");
   const [level, setLevel] = useState<Level | "all">("all");
   const [query, setQuery] = useState("");
+  const exerciseLevel = level === "all" ? practiceLevel : level;
+  const counts = new Map<string, number>();
+  for (const question of availableQuestions({ skill: "mixed", level: exerciseLevel, seen })) {
+    const id = question.meta!.linkedTheoryId;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
   const results = knowledge.filter((item) => {
     const haystack = normalize(
@@ -253,6 +279,11 @@ export default function Knowledge({
                   <div className="knowledge-details">
                     <Article item={item} />
                     <div className="knowledge-actions">
+                      {counts.has(item.id) && (
+                        <button className="button button-primary" onClick={() => onPractice(item.id, exerciseLevel)}>
+                          Luyện chủ điểm · {counts.get(item.id)} câu mới
+                        </button>
+                      )}
                       <button
                         className="button button-secondary"
                         aria-pressed={bookmarks.includes(item.id)}

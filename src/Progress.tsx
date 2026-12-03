@@ -12,7 +12,7 @@ import {
   ShieldCheck,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lessons, levels, skills, type Level, type Skill } from "./content";
 import { AnswerSummary, AudioPlayback, ListeningPlayer } from "./Study";
 import AssessmentReport from "./AssessmentReport";
@@ -39,11 +39,22 @@ function Review({
 }) {
   const [showAll, setShowAll] = useState(false);
   const [reveal, setReveal] = useState<string>();
+  const [selected, setSelected] = useState<number>();
   const [position, setPosition] = useState(0);
   const today = dayKey();
   const due = items.filter((item) => item.due <= today);
   const visible = showAll ? items : due;
   const current = visible[position % (visible.length || 1)];
+  function finishReview(remembered: boolean) {
+    onReview({
+      ...current,
+      step: remembered ? Math.min(current.step + 1, reviewIntervals.length - 1) : 0,
+      due: offsetDay(remembered ? reviewIntervals[Math.min(current.step, reviewIntervals.length - 1)] : 1),
+    });
+    setReveal(undefined);
+    setSelected(undefined);
+    if (showAll) setPosition(position + 1);
+  }
   return (
     <section className="surface progress-panel" id="review">
       <div className="between panel-top">
@@ -71,6 +82,7 @@ function Review({
                 setShowAll(false);
                 setPosition(0);
                 setReveal(undefined);
+                setSelected(undefined);
               }}
             >
               Đến hạn ({due.length})
@@ -82,6 +94,7 @@ function Review({
                 setShowAll(true);
                 setPosition(0);
                 setReveal(undefined);
+                setSelected(undefined);
               }}
             >
               Tất cả ({items.length})
@@ -104,8 +117,14 @@ function Review({
                 <ListeningPlayer key={current.question.audioId} id={current.question.audioId} />
               )}
               <h3 lang="en">{current.question.prompt}</h3>
-              {reveal === current.key && (
-                <div>
+              {current.question.order && (
+                <ol className="review-order" type="A" lang="en">
+                  {current.question.order.map((line) => <li key={line}>{line}</li>)}
+                </ol>
+              )}
+              {reveal === current.key ? (
+                <div aria-live="polite">
+                  {selected !== undefined && <p>{selected === current.question.correct ? "Bạn đã chọn đúng." : "Bạn chọn: " + current.question.choices[selected]}</p>}
                   <p>
                     <strong lang="en">{current.question.choices[current.question.correct]}</strong>
                     <br />
@@ -113,6 +132,21 @@ function Review({
                   </p>
                   <TheoryLink id={questionTheory(current.question)} />
                 </div>
+              ) : (
+                <>
+                  <TheoryLink id={questionTheory(current.question)} label="Trợ giúp" />
+                  <div className="choices" role="group" aria-label="Chọn đáp án ôn tập">
+                    {current.question.choices.map((choice, index) => (
+                      <button key={choice} type="button" className="choice" onClick={() => {
+                        setSelected(index);
+                        setReveal(current.key);
+                      }}>
+                        <span className="choice-letter">{String.fromCharCode(65 + index)}</span>
+                        <span lang="en">{choice}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
               <div className="between quiz-actions">
                 <button
@@ -121,27 +155,20 @@ function Review({
                   onClick={() => {
                     setPosition(position + 1);
                     setReveal(undefined);
+                    setSelected(undefined);
                   }}
                 >
                   Mục tiếp <ChevronRight size={16} />
                 </button>
                 {reveal === current.key ? (
-                  <button
-                    className="button button-primary"
-                    onClick={() => {
-                      onReview({
-                        ...current,
-                        step: Math.min(current.step + 1, reviewIntervals.length - 1),
-                        due: offsetDay(
-                          reviewIntervals[Math.min(current.step, reviewIntervals.length - 1)],
-                        ),
-                      });
-                      setReveal(undefined);
-                      if (showAll) setPosition(position + 1);
-                    }}
-                  >
-                    <Check size={16} /> Đã ôn
-                  </button>
+                  <div className="practice-actions">
+                    <button className="button button-secondary" onClick={() => finishReview(false)}>
+                      Ôn lại ngày mai
+                    </button>
+                    <button className="button button-primary" onClick={() => finishReview(true)}>
+                      <Check size={16} /> Đã nhớ
+                    </button>
+                  </div>
                 ) : (
                   <button
                     className="button button-secondary"
@@ -201,6 +228,19 @@ export default function Progress({
   const rested = progress.rests.includes(dayKey());
   const completed = Object.keys(progress.days).length;
   const diagnostic = progress.attempts.find((attempt) => attempt.diagnostic);
+  useEffect(() => {
+    function scrollToReview() {
+      if (window.location.hash === "#tien-do/review") {
+        document.getElementById("review")?.scrollIntoView({ block: "start" });
+      }
+    }
+    const frame = requestAnimationFrame(scrollToReview);
+    window.addEventListener("hashchange", scrollToReview);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", scrollToReview);
+    };
+  }, []);
   return (
     <>
       <header className="page-heading">

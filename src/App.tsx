@@ -2,6 +2,7 @@ import {
   ArrowDownRight,
   ArrowRight,
   BookOpen,
+  BookMarked,
   LibraryBig,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
@@ -21,7 +22,7 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { lessons, levels, skills, type Level, type Skill } from "./content";
 import type { BreakMode } from "./Relax";
 import type { Activity, Result } from "./Study";
@@ -44,6 +45,7 @@ import {
   type ReviewItem,
 } from "./storage";
 import { deskImage, Dialog, IconBox, skillIcons } from "./ui";
+import { learningHistory, questionKey } from "./learning-history";
 
 const ProgressPage = lazy(() => import("./Progress"));
 const Relax = lazy(() => import("./Relax"));
@@ -75,7 +77,8 @@ const levelDescriptions: Record<Level, string> = {
 };
 
 function locationView(): View {
-  return nav.find((item) => `#${item.id}` === window.location.hash)?.id ?? "hom-nay";
+  const [hash] = window.location.hash.split("/");
+  return nav.find((item) => `#${item.id}` === hash)?.id ?? "hom-nay";
 }
 
 function Settings({
@@ -335,11 +338,13 @@ function SectionCards({
   expanded = false,
   level,
   progress,
+  seen,
   onChoose,
 }: {
   expanded?: boolean;
   level: Level;
   progress: Progress;
+  seen: ReadonlySet<string>;
   onChoose: (skill: Skill) => void;
 }) {
   return (
@@ -373,7 +378,7 @@ function SectionCards({
                   <Clock3 size={15} /> {skill.duration} phút
                 </span>
                 <Suspense fallback={<span />}>
-                  <SectionCount skill={skill.id} level={level} />
+                  <SectionCount skill={skill.id} level={level} seen={seen} />
                 </Suspense>
               </div>
             )}
@@ -388,8 +393,11 @@ function Dashboard({
   profile,
   progress,
   onStart,
+  onQuick,
+  onReview,
   onPlacement,
   onChoose,
+  seen,
   go,
   settings,
   onBreak,
@@ -397,8 +405,11 @@ function Dashboard({
   profile: Profile;
   progress: Progress;
   onStart: (day: number) => void;
+  onQuick: () => void;
+  onReview: () => void;
   onPlacement: () => void;
   onChoose: (skill: Skill) => void;
+  seen: ReadonlySet<string>;
   go: (view: View) => void;
   settings: () => void;
   onBreak: () => void;
@@ -409,6 +420,8 @@ function Dashboard({
   const todaySeconds = studySecondsOn(progress.attempts);
   const goalSeconds = profile.minutes * 60;
   const doneToday = todaySeconds >= goalSeconds;
+  const today = dayKey();
+  const due = progress.review.filter((item) => item.due <= today).length;
   const date = new Intl.DateTimeFormat("vi-VN", {
     weekday: "long",
     day: "numeric",
@@ -429,6 +442,22 @@ function Dashboard({
           <span>{date}</span>
         </div>
       </header>
+      <section className="surface practice-launcher" aria-labelledby="quick-practice-title">
+        <IconBox tone="sage"><Sparkles size={23} /></IconBox>
+        <div className="practice-launcher-copy">
+          <h2 id="quick-practice-title">Luyện nhanh Aptis · {profile.level}</h2>
+          <p>Ngữ pháp & từ vựng, Đọc và Nghe.</p>
+          <Suspense fallback={null}>
+            <SectionCount skill="mixed" level={profile.level} seen={seen} />
+          </Suspense>
+        </div>
+        <div className="practice-actions">
+          <button className="button button-primary" onClick={onQuick}>Luyện câu mới</button>
+          <button className="button button-secondary" onClick={onReview}>
+            <BookMarked size={16} /> Sổ ôn tập{due > 0 ? ` (${due})` : ""}
+          </button>
+        </div>
+      </section>
       <section
         className="hero"
         aria-label="Bài học hôm nay"
@@ -539,7 +568,7 @@ function Dashboard({
             Tất cả Section <ArrowRight size={15} />
           </button>
         </div>
-        <SectionCards level={profile.level} progress={progress} onChoose={onChoose} />
+        <SectionCards level={profile.level} progress={progress} seen={seen} onChoose={onChoose} />
       </section>
       <div className="quick-grid">
         <section className="quick-card quick-sage">
@@ -606,7 +635,7 @@ function Dashboard({
                 </span>
                 <span>
                   <strong lang="en">{item.title}</strong>
-                  <small>{item.subject} · 22 phút</small>
+                  <small>{item.subject} · {progress.days[i] ? "Ôn lại" : "22 phút"}</small>
                 </span>
                 <ChevronRight size={17} />
               </button>
@@ -623,6 +652,8 @@ function Sections({
   selected,
   setSelected,
   progress,
+  seen,
+  onQuick,
   onChoose,
   onMock,
   onMockSection,
@@ -631,6 +662,8 @@ function Sections({
   selected: Level;
   setSelected: (level: Level) => void;
   progress: Progress;
+  seen: ReadonlySet<string>;
+  onQuick: (level: Level) => void;
   onChoose: (skill: Skill, level: Level) => void;
   onMock: (level: Level) => void;
   onMockSection: (skill: Skill, level: Level) => void;
@@ -669,13 +702,17 @@ function Sections({
         <div className="section-heading">
           <div>
             <h2>4 kỹ năng & phần nền tảng · {selected}</h2>
-            <p>Bài luyện mẫu theo dạng Aptis, có gợi ý và giải thích.</p>
+            <p>Ưu tiên câu bạn chưa gặp. Có thể mở trợ giúp trong bài luyện.</p>
           </div>
+          <button className="button button-secondary" onClick={() => onQuick(selected)}>
+            <Sparkles size={16} /> Luyện nhanh
+          </button>
         </div>
         <SectionCards
           expanded
           level={selected}
           progress={progress}
+          seen={seen}
           onChoose={(skill) => onChoose(skill, selected)}
         />
       </section>
@@ -686,8 +723,7 @@ function Sections({
         <div>
           <h3>Mô phỏng theo cấu trúc Aptis General</h3>
           <p>
-            Học liệu biên soạn riêng, độ khó phối hợp B1–C1. Dùng mốc thời gian tham khảo hoặc luyện
-            không giới hạn giờ.
+            Bộ đề cố định gồm 5 hợp phần, độ khó phối hợp B1–C1. Bạn có thể làm lại đề để đối chiếu tiến độ.
           </p>
         </div>
         <button className="button button-secondary" onClick={() => onMock(selected)}>
@@ -716,6 +752,7 @@ export default function App() {
   const lastSaved = useRef<Progress>(emptyProgress);
   const [view, setView] = useState<View>(locationView);
   const [activity, setActivity] = useState<Activity>();
+  const [studyRun, setStudyRun] = useState(0);
   const [mockIndex, setMockIndex] = useState<number>();
   const [focus, setFocus] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -774,6 +811,13 @@ export default function App() {
     return () => window.removeEventListener("hashchange", navigateFromHistory);
   }, []);
 
+  const seen = useMemo(() => learningHistory(progress), [progress]);
+  const markSeen = useCallback((key: string) => {
+    setProgress((current) => current.seen?.includes(key)
+      ? current
+      : { ...current, seen: [...(current.seen ?? []), key] });
+  }, []);
+
   const pageName = nav.find((item) => item.id === view)!.label;
   function updateProfile(next: Profile) {
     if (next.level !== profile.level) setPracticeLevel(next.level);
@@ -784,8 +828,9 @@ export default function App() {
       setNotice({ text: "Trình duyệt không cho phép lưu cài đặt.", error: true });
     }
   }
-  function go(next: View) {
-    if (window.location.hash !== `#${next}`) window.history.pushState(null, "", `#${next}`);
+  function go(next: View, section?: "review") {
+    const hash = `#${next}${section ? `/${section}` : ""}`;
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash);
     setView(next);
     setActivity(undefined);
     setMockIndex(undefined);
@@ -799,8 +844,19 @@ export default function App() {
     }
     go(from);
     setActivity(next);
+    setStudyRun((current) => current + 1);
     setSettings(false);
     if ("level" in next) setPracticeLevel(next.level);
+  }
+  function startDaily(day: number) {
+    start({ type: "daily", day, replay: Boolean(progress.days[day]) }, "hom-nay");
+  }
+  function startQuick(level: Level) {
+    const size = profile.minutes === 15 ? 8 : profile.minutes === 20 ? 12 : 16;
+    start({ type: "mixed", level, size });
+  }
+  function nextPractice(replay = false) {
+    if (activity && "level" in activity) start({ ...activity, replay });
   }
   function beginMock(level: Level) {
     if (!ready) return;
@@ -837,10 +893,13 @@ export default function App() {
       ...("format" in activity && activity.format === "mock" ? { mock: true } : {}),
     };
     setProgress((current) => {
-      const review = new Map(current.review.map((item) => [item.key, item]));
+      const review = new Map(current.review.map((item) => {
+        const key = questionKey(item.question);
+        return [key, { ...item, key }];
+      }));
       for (const { question, selected } of result.answers ?? []) {
         if (selected !== question.correct) {
-          const key = question.prompt;
+          const key = questionKey(question);
           review.set(key, { key, question, due: dayKey(date), step: 0 });
         }
       }
@@ -913,7 +972,7 @@ export default function App() {
     if (!backup) return;
     setBusy(true);
     try {
-      await saveProgress(backup.progress);
+      await saveProgress(backup.progress, true);
       lastSaved.current = backup.progress;
       setProgress(backup.progress);
       setBackup(undefined);
@@ -1031,11 +1090,7 @@ export default function App() {
           >
             {activity ? (
               <Study
-                key={
-                  activity.type +
-                  ("day" in activity ? activity.day : "level" in activity ? activity.level : "") +
-                  ("format" in activity ? activity.format : "")
-                }
+                key={`${studyRun}-${activity.type}`}
                 activity={activity}
                 target={profile.level}
                 mockIndex={mockIndex}
@@ -1046,12 +1101,19 @@ export default function App() {
                 onExit={() => go(view)}
                 onBreak={() => setBreakMode("breathing")}
                 onReport={() => go("tien-do")}
+                onReview={() => go("tien-do", "review")}
+                onNextPractice={nextPractice}
+                seen={seen}
+                onSeen={markSeen}
               />
             ) : view === "hom-nay" ? (
               <Dashboard
                 profile={profile}
                 progress={progress}
-                onStart={(day) => start({ type: "daily", day })}
+                onStart={startDaily}
+                onQuick={() => startQuick(profile.level)}
+                onReview={() => go("tien-do", "review")}
+                seen={seen}
                 onPlacement={() => start({ type: "placement" }, "hom-nay")}
                 go={go}
                 onChoose={(skill) => start({ type: skill, level: profile.level }, "luyen-section")}
@@ -1064,6 +1126,8 @@ export default function App() {
                 selected={practiceLevel}
                 setSelected={setPracticeLevel}
                 progress={progress}
+                seen={seen}
+                onQuick={startQuick}
                 onChoose={(skill, level) => start({ type: skill, level })}
                 onMock={beginMock}
                 onMockSection={(skill, level) =>
@@ -1076,6 +1140,9 @@ export default function App() {
                 reviewed={progress.knowledge?.reviewed ?? []}
                 onBookmark={(id) => toggleKnowledge("bookmarks", id)}
                 onReviewed={(id) => toggleKnowledge("reviewed", id)}
+                seen={seen}
+                practiceLevel={profile.level}
+                onPractice={(theoryId, level) => start({ type: "mixed", level, theoryId, size: 6 })}
               />
             ) : view === "thu-gian" ? (
               <Relax onOpen={setBreakMode} />
@@ -1086,7 +1153,7 @@ export default function App() {
                 progress={progress}
                 onAssessment={() => start({ type: "placement" }, "tien-do")}
                 onPractice={(skill, level) => start({ type: skill, level }, "luyen-section")}
-                onLesson={(day) => start({ type: "daily", day }, "hom-nay")}
+                onLesson={startDaily}
                 onReview={reviewItem}
                 onRest={toggleRest}
                 onExport={downloadBackup}

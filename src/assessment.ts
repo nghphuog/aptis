@@ -1,5 +1,6 @@
 import { levels, objectiveSkills, productiveSkills, type Level, type Question } from "./content";
 import { taggedAssessmentGroup } from "./assessment-bank";
+import { questionKey } from "./learning-history";
 
 export type ObjectiveSkill = (typeof objectiveSkills)[number];
 export type ProductiveSkill = (typeof productiveSkills)[number];
@@ -53,14 +54,14 @@ export function summarizeObjective(
   answers: Answer[],
   mode: Diagnostic["mode"] = "full",
 ): ObjectiveResult {
-  const byQuestion = new Map(answers.map((item) => [item.question.prompt, item.selected]));
+  const byQuestion = new Map(answers.map((item) => [questionKey(item.question), item.selected]));
   let focus: ObjectiveResult["focus"];
   const bands = {} as Record<Level, Tally>;
   for (const level of levels) {
     const questions = groupFor(skill, level, mode);
     let correct = 0;
     for (const question of questions) {
-      if (byQuestion.get(question.prompt) === question.correct) correct++;
+      if (byQuestion.get(questionKey(question)) === question.correct) correct++;
       else if (!focus) focus = { level, kind: question.kind ?? "Dạng câu còn sai" };
     }
     bands[level] = { correct, total: questions.length };

@@ -57,15 +57,16 @@ export function insightFor(attempts: Attempt[], skill: Skill, level: Level) {
   const types = new Map<string, Breakdown & { wrongAttempts: Set<string> }>();
   const errors = new Map<string, { title: string; theory: string; attempts: Set<string> }>();
   if (objective) {
-    for (const item of [...scored, ...mock, ...bands.map(({ item }) => item)]) {
+    const mixed = attempts.filter((item) => item.type === "mixed" && item.level === level);
+    for (const item of [...scored, ...mixed, ...mock, ...bands.map(({ item }) => item)]) {
       for (const { question, selected } of item.answers ?? []) {
         if (
-          (item.diagnostic || item.mock) &&
+          (item.diagnostic || item.mock || item.type === "mixed") &&
           (question.meta?.skill !== skill || question.meta.level !== level)
         )
           continue;
         const theory = questionTheory(question, skill);
-        const key = question.kind ?? question.meta?.subSkill ?? "Câu hỏi tổng hợp";
+        const key = question.meta?.subSkill ?? question.kind ?? "Câu hỏi tổng hợp";
         const row = types.get(key) ?? {
           name: key,
           correct: 0,
@@ -149,8 +150,8 @@ export function makePlan(attempts: Attempt[], level: Level, days: Record<string,
     const weak = insight.breakdown.find((row) => row.correct < row.total);
     return {
       skill: skill as ObjectiveSkill,
-      accuracy: latest?.value ?? 0,
-      hasEvidence: !!latest,
+      accuracy: latest?.value ?? (weak ? pct(weak.correct, weak.total) : 100),
+      hasEvidence: !!latest || insight.breakdown.length > 0,
       focus: weak?.name,
       theory: insight.recurring[0]?.theory ?? weak?.theory,
     };

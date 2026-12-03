@@ -29,13 +29,7 @@ import {
   type Question,
   type Skill,
 } from "./content";
-import {
-  audioBank,
-  practiceQuestions,
-  practiceTasks,
-  speakingBank,
-  writingBank,
-} from "./assessment-bank";
+import { audioBank, speakingBank, writingBank } from "./assessment-bank";
 import {
   assessmentQuestions,
   descriptors,
@@ -47,7 +41,7 @@ import {
 } from "./assessment";
 import AssessmentReport, { AssessmentSources } from "./AssessmentReport";
 import { TheoryLink } from "./Knowledge";
-import { dailyTheory, questionTheory, strategies, tagQuestion, tagTask } from "./knowledge-data";
+import { dailyTheory, getKnowledge, questionHint, questionTheory, strategies, tagTask } from "./knowledge-data";
 import {
   article,
   coreMock,
@@ -61,11 +55,14 @@ import type { Attempt } from "./storage";
 import { firstUnanswered, headingOwner, isHeadingMatch } from "./heading-match";
 import SpeakingTimer from "./SpeakingTimer";
 import { deskImage } from "./ui";
+import { questionKey, taskKey } from "./learning-history";
+import { availableQuestions, availableTasks, dailyQuestions, practiceSet } from "./practice-bank";
 
 export type Activity =
-  | { type: "daily"; day: number }
+  | { type: "daily"; day: number; replay?: boolean }
   | { type: "placement" }
-  | { type: Skill; level: Level; format?: "mock" };
+  | { type: "mixed"; level: Level; size: number; theoryId?: string; replay?: boolean }
+  | { type: Skill; level: Level; format?: "mock"; replay?: boolean };
 export type Result = Pick<
   Attempt,
   | "title"
@@ -83,7 +80,7 @@ function AnswerSummary({ answers }: { answers: Answer[] }) {
   return (
     <div className="answer-summary">
       {answers.map(({ question, selected }, i) => (
-        <details className="answer-detail" key={question.prompt}>
+        <details className="answer-detail" key={questionKey(question)}>
           <summary>
             <span className={selected === question.correct ? "answer-good" : "answer-bad"}>
               {selected === question.correct ? <Check size={17} /> : <X size={17} />}
@@ -100,6 +97,11 @@ function AnswerSummary({ answers }: { answers: Answer[] }) {
               </div>
             )}
             {question.audioId && <Transcript id={question.audioId} />}
+            {question.order && (
+              <ol className="review-order" type="A" lang="en">
+                {question.order.map((line) => <li key={line}>{line}</li>)}
+              </ol>
+            )}
             <p>
               Bạn chọn: <strong>{question.choices[selected]}</strong>
             </p>
@@ -119,19 +121,23 @@ function Quiz({
   questions,
   onSubmit,
   finishLabel = "Nộp bài",
-  listen = false,
   showParts = false,
+  guided = false,
+  onSeen,
 }: {
   questions: Question[];
   onSubmit: (answers: Answer[]) => void;
   finishLabel?: string;
-  listen?: boolean;
   showParts?: boolean;
+  guided?: boolean;
+  onSeen: (key: string) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [choices, setChoices] = useState<Record<number, number>>({});
   const [sequences, setSequences] = useState<Record<number, number[]>>({});
   const question = questions[index];
+  const visibleQuestion = questionKey(question);
+  useEffect(() => onSeen(visibleQuestion), [visibleQuestion, onSeen]);
   const last = index === questions.length - 1;
   const picked = choices[index];
   const headingMatch = showParts && isHeadingMatch(question);
@@ -152,13 +158,13 @@ function Quiz({
           CÂU {index + 1} / {questions.length}
         </span>
         <span className="metadata">
-          {(showParts && question.meta?.aptisPart) || question.kind || "Chọn một đáp án"}
+          {question.meta?.aptisPart || question.kind || "Chọn một đáp án"}
         </span>
       </div>
       <div className="meter">
         <div style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
       </div>
-      {listen && question.audioId && (
+      {question.audioId && (
         <ListeningPlayer key={question.audioId} id={question.audioId} />
       )}
       {headingMatch && (
@@ -182,6 +188,16 @@ function Quiz({
       <h2 lang="en" className="question-title" aria-live="polite">
         {question.prompt}
       </h2>
+      {guided && (
+        <div className="question-tools">
+          <TheoryLink
+            key={visibleQuestion}
+            id={questionTheory(question)}
+            label="Trợ giúp"
+            hint={questionHint(question)}
+          />
+        </div>
+      )}
       {headingMatch && (
         <div className="heading-match-tools">
           <p className="metadata">
@@ -342,13 +358,20 @@ function Daily({
   onSave,
   onBreak,
   onExit,
+  seen,
+  replay,
+  onSeen,
 }: {
   day: number;
   target: Level;
   onSave: (result: Result) => void;
   onBreak: () => void;
   onExit: () => void;
+  seen: ReadonlySet<string>;
+  replay: boolean;
+  onSeen: (key: string) => void;
 }) {
+  const [questions] = useState(() => dailyQuestions(day, target, seen, replay));
   const [step, setStep] = useState(0);
   const [thought, setThought] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
@@ -436,36 +459,49 @@ function Daily({
       )}
       {step === 2 && (
         <div className="activity-card">
-          <Quiz
-            questions={lesson.questions.map((question, index) =>
-              tagQuestion(
-                question,
-                "grammar",
-                target,
-                `daily-${day + 1}-${index + 1}`,
-                lesson.subject,
-              ),
-            )}
-            finishLabel="Xem tổng kết"
-            onSubmit={(items) => {
-              setAnswers(items);
-              setStep(3);
-              onSave({
-                title: lesson.title,
-                answers: items,
-                score: scoreOf(items),
-                total: items.length,
-                text: thought || undefined,
-              });
-            }}
-          />
+          {questions.length ? (
+            <Quiz
+              questions={questions}
+              guided
+              onSeen={onSeen}
+              finishLabel="Xem tổng kết"
+              onSubmit={(items) => {
+                setAnswers(items);
+                setStep(3);
+                onSave({
+                  title: lesson.title,
+                  answers: items,
+                  score: scoreOf(items),
+                  total: items.length,
+                  text: thought || undefined,
+                });
+              }}
+            />
+          ) : (
+            <div className="empty-state">
+              <CircleCheck size={27} />
+              <strong>Bạn đã mở hết câu hỏi của bài này</strong>
+              <p>Bạn có thể hoàn thành bài để tiếp tục lộ trình.</p>
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  onSave({ title: lesson.title, text: thought || undefined });
+                  setStep(3);
+                }}
+              >
+                Hoàn thành bài học
+              </button>
+            </div>
+          )}
         </div>
       )}
       {step === 3 && (
         <div className="activity-card">
           <ResultPanel
             label="Xong một bài rồi!"
-            subtitle={`Bạn trả lời đúng ${scoreOf(answers)}/${answers.length} câu. Tiến độ bài học đã được ghi nhận.`}
+            subtitle={answers.length
+              ? `Bạn trả lời đúng ${scoreOf(answers)}/${answers.length} câu. Tiến độ bài học đã được ghi nhận.`
+              : "Tiến độ bài học đã được ghi nhận."}
             answers={answers}
           />
           <div className="between quiz-actions">
@@ -485,6 +521,7 @@ function Daily({
 export function ListeningPlayer({ id }: { id: string }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [speed, setSpeed] = useState(1);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (audio.current) audio.current.playbackRate = speed;
   }, [speed]);
@@ -514,9 +551,20 @@ export function ListeningPlayer({ id }: { id: string }) {
         controls
         preload="metadata"
         src={`${import.meta.env.BASE_URL}audio/${id}.mp3`}
+        onError={() => setFailed(true)}
+        onLoadedMetadata={() => {
+          setFailed(false);
+          if (audio.current) audio.current.playbackRate = speed;
+        }}
       >
         Trình duyệt không hỗ trợ phát âm thanh.
       </audio>
+      {failed && (
+        <p role="status" className="metadata">
+          Chưa tải được đoạn nghe.{" "}
+          <button type="button" className="text-button" onClick={() => audio.current?.load()}>Tải lại audio</button>
+        </p>
+      )}
     </div>
   );
 }
@@ -541,41 +589,91 @@ function Transcript({ id }: { id: string }) {
   );
 }
 
+function EmptyPractice({
+  onExit,
+  onReview,
+  onReplay,
+}: {
+  onExit: () => void;
+  onReview: () => void;
+  onReplay?: () => void;
+}) {
+  return (
+    <div className="activity-card empty-state practice-empty">
+      <CircleCheck size={30} />
+      <h2>Đã hết bài mới ở lựa chọn này</h2>
+      <p>Chọn một cấp độ hoặc kỹ năng khác, hoặc ôn những câu đã gặp.</p>
+      <div className="practice-actions">
+        <button className="button button-primary" onClick={onExit}>Chọn bài khác</button>
+        {onReplay && <button className="button button-secondary" onClick={onReplay}>Ôn lại bài đã gặp</button>}
+        <button className="button button-secondary" onClick={onReview}>Mở Sổ ôn tập</button>
+      </div>
+    </div>
+  );
+}
+
 function ClosedExercise({
   activity,
+  seen,
+  onSeen,
   onSave,
   onExit,
+  onReview,
+  onNext,
   nextLabel,
   mock = false,
 }: {
-  activity: { type: "grammar" | "reading" | "listening"; level: Level };
+  activity: Extract<Activity, { type: "mixed" }> | {
+    type: "grammar" | "reading" | "listening";
+    level: Level;
+    replay?: boolean;
+  };
+  seen: ReadonlySet<string>;
+  onSeen: (key: string) => void;
   onSave: (result: Result) => void;
   onExit: () => void;
+  onReview: () => void;
+  onNext: (replay?: boolean) => void;
   nextLabel: string;
   mock?: boolean;
 }) {
   const [answers, setAnswers] = useState<Answer[]>([]);
-  const [questions] = useState(() =>
-    !mock
-      ? practiceQuestions(activity.type, activity.level)
-      : activity.type === "grammar"
-        ? coreMock(activity.level)
-        : activity.type === "reading"
-          ? readingMock()
-          : listeningMock(activity.level),
-  );
+  const theoryId = "theoryId" in activity ? activity.theoryId : undefined;
+  const { type, level, replay } = activity;
+  const options = { skill: type, level, seen, theoryId };
+  const [questions] = useState(() => {
+    if (mock) {
+      if (type === "grammar") return coreMock(level);
+      return type === "reading" ? readingMock() : listeningMock();
+    }
+    return practiceSet(
+      availableQuestions({ ...options, replay }),
+      type,
+      "size" in activity ? activity.size : 8,
+    );
+  });
+  const title = type === "mixed"
+    ? (theoryId ? getKnowledge(theoryId)?.title : "Luyện nhanh Aptis") ?? "Luyện theo chủ điểm"
+    : skills.find((skill) => skill.id === type)!.name;
   const score = scoreOf(answers);
+  const canContinue = answers.length > 0 && !mock && !replay && availableQuestions(options).length > 0;
+
+  if (!questions.length) {
+    const canReplay = availableQuestions({ ...options, replay: true }).length > 0;
+    return <EmptyPractice onExit={onExit} onReview={onReview} onReplay={canReplay && !replay ? () => onNext(true) : undefined} />;
+  }
   return (
     <div className="activity-card">
       {!answers.length ? (
         <Quiz
           questions={questions}
-          listen={activity.type === "listening"}
+          guided={!mock}
           showParts={mock}
+          onSeen={onSeen}
           onSubmit={(items) => {
             setAnswers(items);
             onSave({
-              title: skills.find((skill) => skill.id === activity.type)!.name,
+              title,
               score: scoreOf(items),
               total: items.length,
               answers: items,
@@ -586,13 +684,24 @@ function ClosedExercise({
         <>
           <ResultPanel
             label={`${score} / ${answers.length} câu đúng`}
-            subtitle="Xem lại phần giải thích bên dưới. Các câu sai đã được thêm vào sổ ôn tập."
+            subtitle="Mở từng câu để xem giải thích và lý thuyết. Các câu làm sai được lưu vào Sổ ôn tập."
             answers={answers}
           />
-          <div className="end quiz-actions">
-            <button className="button button-primary" onClick={onExit}>
+          <div className="end quiz-actions practice-actions">
+            <button className="button button-quiet" onClick={onExit}>
               {nextLabel} <ArrowRight size={17} />
             </button>
+            {!mock && (
+              canContinue ? (
+                <button className="button button-primary" onClick={() => onNext()}>
+                  Luyện câu mới <ArrowRight size={17} />
+                </button>
+              ) : (
+                <button className="button button-secondary" onClick={onReview}>
+                  Mở Sổ ôn tập
+                </button>
+              )
+            )}
           </div>
         </>
       )}
@@ -731,8 +840,10 @@ function OpenExercise({
   onSave,
   onContinue,
   nextLabel,
-  diagnosticTask,
+  tasks,
+  diagnostic = false,
   onSkip,
+  onSeen,
   mock = false,
 }: {
   type: "writing" | "speaking";
@@ -740,8 +851,10 @@ function OpenExercise({
   onSave: (result: Result) => void;
   onContinue?: () => void;
   nextLabel: string;
-  diagnosticTask?: OpenTask;
+  tasks: OpenTask[];
+  diagnostic?: boolean;
   onSkip?: () => void;
+  onSeen: (key: string) => void;
   mock?: boolean;
 }) {
   const [index, setIndex] = useState(0);
@@ -751,14 +864,10 @@ function OpenExercise({
   const [checked, setChecked] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [audioBusy, setAudioBusy] = useState(false);
-  const tasks = mock
-    ? type === "writing"
-      ? mockWriting
-      : mockSpeaking
-    : diagnosticTask
-      ? [diagnosticTask]
-      : practiceTasks(type, level);
   const current = tasks[index];
+  const visibleTask = taskKey(current);
+  useEffect(() => onSeen(visibleTask), [visibleTask, onSeen]);
+  const guided = !diagnostic && !mock;
   const taskLevel =
     index === 3
       ? type === "writing"
@@ -785,12 +894,6 @@ function OpenExercise({
     : text;
   const hasNextPart = mock && index < tasks.length - 1;
   const changeTask = (next: number) => {
-    if (
-      !submitted &&
-      canSave &&
-      !window.confirm("Bản nháp chưa lưu sẽ không được giữ khi đổi đề. Tiếp tục?")
-    )
-      return;
     setIndex(next);
     setText("");
     setResponses([]);
@@ -806,24 +909,6 @@ function OpenExercise({
           PHẦN {index + 1}/{tasks.length}
         </span>
       )}
-      {!mock && tasks.length > 1 && (
-        <div className="chips">
-          {tasks.map((item, i) => (
-            <button
-              key={item.title}
-              type="button"
-              disabled={audioBusy}
-              aria-pressed={index === i}
-              className={index === i ? "chip-active" : ""}
-              onClick={() => {
-                if (index !== i) changeTask(i);
-              }}
-            >
-              Task {i + 1}
-            </button>
-          ))}
-        </div>
-      )}
       <div className="between task-title">
         <h2 lang="en">{task.title}</h2>
         <span className="tag">
@@ -835,7 +920,7 @@ function OpenExercise({
           {task.images.map((image, i) => (
             <figure key={image.path}>
               <img src={`${import.meta.env.BASE_URL}${image.path}`} alt={image.alt} />
-              <figcaption>Hình {String.fromCharCode(65 + i)}</figcaption>
+              {task.images!.length > 1 && <figcaption>Hình {String.fromCharCode(65 + i)}</figcaption>}
             </figure>
           ))}
         </div>
@@ -850,19 +935,21 @@ function OpenExercise({
       <p lang="en" className="task-prompt">
         {task.prompt}
       </p>
-      {!diagnosticTask && (
+      {guided && (
         <TheoryLink
+          key={visibleTask}
           id={task.meta?.linkedTheoryId ?? strategies[type]}
-          label="Mở cẩm nang làm bài"
+          label="Trợ giúp"
+          hint={task.guide}
         />
       )}
       {mock && type === "speaking" && !submitted && <SpeakingTimer key={index} part={index} />}
-      {diagnosticTask && (
+      {diagnostic && (
         <p className="assessment-note">
           <strong>Tham chiếu {level}:</strong> {descriptors[type][level]}
         </p>
       )}
-      {!diagnosticTask && (
+      {guided && (
         <details className="transcript">
           <summary>
             <Sparkles size={17} /> Dàn ý và cụm từ gợi ý
@@ -878,7 +965,7 @@ function OpenExercise({
       {type === "speaking" && !submitted && (
         <>
           <Recorder key={task.title} audio={audio} onAudio={setAudio} onBusy={setAudioBusy} />
-          {diagnosticTask && !audio && (
+          {diagnostic && !audio && (
             <p className="metadata">
               Nếu chỉ viết ghi chú, báo cáo sẽ ghi «Chưa có bản nói», không ghi nhận tự đánh giá
               phát âm.
@@ -963,10 +1050,11 @@ function OpenExercise({
         <>
           <div className="success-note">
             <Check size={18} />{" "}
-            {diagnosticTask
+            {diagnostic
               ? "Đã ghi nhận phần này. Báo cáo sẽ được lưu khi hoàn thành bài."
               : "Đã lưu bài và checklist tự đánh giá trên thiết bị."}
           </div>
+          {mock && <TheoryLink id={task.meta?.linkedTheoryId ?? strategies[type]} />}
           <details open className="transcript">
             <summary>
               <BookOpen size={16} /> Bài mẫu đối chiếu
@@ -1020,7 +1108,7 @@ function OpenExercise({
               setSubmitted(true);
             }}
           >
-            {diagnosticTask ? "Ghi nhận và xem mẫu" : "Lưu bài và xem mẫu"} <ArrowRight size={17} />
+            {diagnostic ? "Ghi nhận và xem mẫu" : "Lưu bài và xem mẫu"} <ArrowRight size={17} />
           </button>
         </div>
       )}
@@ -1032,11 +1120,16 @@ function DiagnosticExercise({
   target,
   onSave,
   onReport,
+  seen,
+  onSeen,
 }: {
   target: Level;
   onSave: (result: Result) => void;
   onReport: () => void;
+  seen: ReadonlySet<string>;
+  onSeen: (key: string) => void;
 }) {
+  const [prior] = useState(seen);
   const [level, setLevel] = useState(target);
   const [variant, setVariant] = useState<"quick" | "full">("quick");
   const [selfLevels, setSelfLevels] = useState<Partial<Record<"writing" | "speaking", Level>>>({});
@@ -1100,7 +1193,9 @@ function DiagnosticExercise({
         </div>
       </div>
     );
-  if (stage < 0)
+  if (stage < 0) {
+    const familiar = objectiveSkills.flatMap((skill) => assessmentQuestions(skill, variant))
+      .filter((question) => prior.has(questionKey(question))).length;
     return (
       <div className="activity-card assessment-intro">
         <div className="placement-note">
@@ -1108,8 +1203,8 @@ function DiagnosticExercise({
           <div>
             <strong>Bài chẩn đoán thực hành, không phải kỳ thi chính thức.</strong>
             <p>
-              Chọn bài nhanh hoặc bài đầy đủ. Viết và Nói tự đánh giá, có thể bỏ qua. Kết quả chỉ
-              phản ánh bài mẫu này.
+              Bộ đề dùng riêng cho đánh giá. Viết và Nói tự đánh giá và có thể bỏ qua.
+              {familiar > 0 && ` Bạn đã gặp ${familiar} câu trong lựa chọn này.`}
             </p>
           </div>
         </div>
@@ -1196,6 +1291,7 @@ function DiagnosticExercise({
         </div>
       </div>
     );
+  }
   return (
     <>
       <div className="assessment-stage between">
@@ -1209,7 +1305,7 @@ function DiagnosticExercise({
           <Quiz
             key={objectiveSkill}
             questions={assessmentQuestions(objectiveSkill, variant)}
-            listen={objectiveSkill === "listening"}
+            onSeen={onSeen}
             finishLabel="Hoàn thành phần"
             onSubmit={(items) => {
               setAnswers([...answers, ...items]);
@@ -1223,7 +1319,9 @@ function DiagnosticExercise({
           key={mode}
           type={mode}
           level={level}
-          diagnosticTask={task}
+          tasks={[task]}
+          diagnostic
+          onSeen={onSeen}
           nextLabel={mode === "writing" ? "Sang phần Nói" : "Xem báo cáo"}
           onSave={(result) => {
             setProductive([...productive, recordProductive(result)]);
@@ -1267,6 +1365,10 @@ export default function Study({
   focus,
   onFocus,
   onReport,
+  seen,
+  onSeen,
+  onNextPractice,
+  onReview,
 }: {
   activity: Activity;
   target: Level;
@@ -1278,6 +1380,10 @@ export default function Study({
   focus: boolean;
   onFocus: () => void;
   onReport: () => void;
+  seen: ReadonlySet<string>;
+  onSeen: (key: string) => void;
+  onNextPractice: (replay?: boolean) => void;
+  onReview: () => void;
 }) {
   const [start] = useState(Date.now);
   const savedAt = useRef(start);
@@ -1285,23 +1391,28 @@ export default function Study({
   const isDaily = activity.type === "daily";
   const isPlacement = activity.type === "placement";
   const mock = "format" in activity && activity.format === "mock";
+  const [tasks] = useState(() => {
+    if (activity.type !== "writing" && activity.type !== "speaking") return [];
+    if (mock) return activity.type === "writing" ? mockWriting : mockSpeaking;
+    return availableTasks(activity.type, activity.level, seen, activity.replay).slice(0, 1);
+  });
   const title = isDaily
     ? lessons[activity.day].title
     : isPlacement
       ? "Đánh giá theo kỹ năng"
-      : skills.find((skill) => skill.id === activity.type)!.name;
+      : activity.type === "mixed"
+        ? (activity.theoryId ? getKnowledge(activity.theoryId)?.title : "Luyện nhanh Aptis") ?? "Luyện theo chủ điểm"
+        : skills.find((skill) => skill.id === activity.type)!.name;
   const context = isDaily
     ? `NGÀY ${String(activity.day + 1).padStart(2, "0")} · HỌC HẰNG NGÀY`
     : isPlacement
       ? "THAM CHIẾU APTIS ESOL & CEFR"
       : mock
-        ? `MÔ PHỎNG GENERAL · ${exampleMinutes[activity.type]} PHÚT THAM CHIẾU`
-        : mockIndex === undefined
-          ? `LUYỆN SECTION · ${activity.level}`
-          : `LUYỆN TỔNG HỢP · ${activity.level} · PHẦN ${mockIndex + 1}/${skills.length}`;
+        ? `MÔ PHỎNG GENERAL · ${exampleMinutes[activity.type as Skill]} PHÚT THAM CHIẾU`
+        : `${activity.replay ? "ÔN LẠI" : activity.type === "mixed" ? "LUYỆN CÂU MỚI" : "LUYỆN SECTION"} · ${activity.level}`;
   const nextLabel =
     mockIndex === undefined
-      ? "Về Luyện Section"
+      ? activity.type === "mixed" ? "Kết thúc phiên" : "Về Luyện Section"
       : mockIndex === skills.length - 1
         ? "Hoàn thành phiên luyện"
         : "Kỹ năng tiếp theo";
@@ -1309,6 +1420,28 @@ export default function Study({
     const now = Date.now();
     onSave(result, Math.max(0, Math.round((now - savedAt.current) / 1000)));
     savedAt.current = now;
+  }
+  function openPractice(skill: "writing" | "speaking", level: Level, replay?: boolean) {
+    if (!tasks.length) {
+      const hasPastTasks = availableTasks(skill, level, seen, true).length > 0;
+      return <EmptyPractice onExit={onExit} onReview={onReview}
+        onReplay={hasPastTasks && !replay ? () => onNextPractice(true) : undefined} />;
+    }
+    const continueExercise = mock
+      ? mockIndex === undefined ? onExit : onContinue
+      : replay ? undefined : () => onNextPractice();
+    return (
+      <OpenExercise
+        type={skill}
+        level={level}
+        tasks={tasks}
+        onSeen={onSeen}
+        onSave={save}
+        onContinue={continueExercise}
+        nextLabel={mock ? nextLabel : "Luyện đề mới"}
+        mock={mock}
+      />
+    );
   }
   return (
     <div className="study-page">
@@ -1357,23 +1490,21 @@ export default function Study({
         )}
       </header>
       {isDaily ? (
-        <Daily day={activity.day} target={target} onSave={save} onBreak={onBreak} onExit={onExit} />
+        <Daily day={activity.day} target={target} onSave={save} onBreak={onBreak} onExit={onExit}
+          seen={seen} replay={!!activity.replay} onSeen={onSeen} />
       ) : isPlacement ? (
-        <DiagnosticExercise target={target} onSave={save} onReport={onReport} />
+        <DiagnosticExercise target={target} onSave={save} onReport={onReport} seen={seen} onSeen={onSeen} />
       ) : activity.type === "writing" || activity.type === "speaking" ? (
-        <OpenExercise
-          type={activity.type}
-          level={activity.level}
-          onSave={save}
-          onContinue={mockIndex === undefined ? (mock ? onExit : undefined) : onContinue}
-          nextLabel={nextLabel}
-          mock={mock}
-        />
+        openPractice(activity.type, activity.level, activity.replay)
       ) : (
         <ClosedExercise
-          activity={{ type: activity.type, level: activity.level }}
+          activity={activity.type === "mixed" ? activity : { type: activity.type, level: activity.level, replay: activity.replay }}
+          seen={seen}
+          onSeen={onSeen}
           onSave={save}
           onExit={mockIndex === undefined ? onExit : onContinue}
+          onReview={onReview}
+          onNext={onNextPractice}
           nextLabel={nextLabel}
           mock={mock}
         />

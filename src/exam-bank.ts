@@ -1,5 +1,4 @@
-import { grammar, levels, q, type Level, type OpenTask, type Question } from "./content";
-import { grammarBank, practiceQuestions, readingBank, writingBank } from "./assessment-bank";
+import { grammar, levels, listening, q, type Level, type OpenTask, type Question } from "./content";
 import { dialogues } from "./exam-listening";
 import { tagQuestion } from "./knowledge-data";
 
@@ -248,6 +247,41 @@ const extraCore: Record<Level, { grammar: Item[]; vocabulary: Item[] }> = {
   },
 };
 
+const mockCoreSupplement: Record<Level, { grammar: Item[]; vocabulary: Item[] }> = {
+  B1: {
+    grammar: [
+      ["We ___ this route every Monday because it is less crowded.", "take", "are taken", "were taking yesterday", 0, "Every Monday chỉ thói quen, dùng hiện tại đơn.", "Ngữ pháp"],
+      ["I bought the tickets ___ Thursday, two days before the concert.", "at", "on", "since", 1, "Dùng on trước một ngày trong tuần.", "Ngữ pháp"],
+    ],
+    vocabulary: [
+      ["After the lesson, the teacher ___ us a list of websites.", "paid", "brought up", "gave", 2, "Give someone a list nghĩa là đưa danh sách cho người đó.", "Từ theo ngữ cảnh"],
+      ["The sign says the lift is out of ___. Please use the stairs.", "order", "place", "balance", 0, "Out of order nghĩa là thiết bị đang hỏng.", "Cụm từ"],
+      ["You can ___ a tablet from the library for one week.", "lend", "borrow", "hire out", 1, "Borrow là mượn từ người khác. Lend là cho người khác mượn.", "Từ theo ngữ cảnh"],
+    ],
+  },
+  B2: {
+    grammar: [
+      ["I ___ the form yesterday if I had known the office would close early.", "would finish", "will have finished", "would have finished", 2, "Giả định trái quá khứ: if + had + V3, would have + V3.", "Ngữ pháp"],
+      ["The equipment ___ at the moment, so we cannot use it until this afternoon.", "is being tested", "tests", "has tested", 0, "At the moment và chủ thể nhận hành động yêu cầu bị động hiện tại tiếp diễn.", "Ngữ pháp"],
+    ],
+    vocabulary: [
+      ["Please ___ an eye on the screen while I check the sound.", "set", "keep", "put", 1, "Keep an eye on là để mắt theo dõi.", "Cụm từ"],
+      ["Demand for the evening class was so high that the college added a second ___ of the course at the weekend.", "reason", "criterion", "session", 2, "Session là buổi hoặc đợt học được tổ chức thêm để đáp ứng nhu cầu.", "Từ theo ngữ cảnh"],
+      ["It took me a few days to ___ up with the work I missed.", "catch", "set", "run", 0, "Catch up with nghĩa là bắt kịp phần đã bỏ lỡ.", "Cụm động từ"],
+    ],
+  },
+  C1: {
+    grammar: [
+      ["Little ___ that this minor error would affect every figure in the table.", "she expects", "did she expect", "she had expecting", 1, "Little ở đầu câu với nghĩa phủ định kéo theo đảo did + chủ ngữ + động từ.", "Ngữ pháp"],
+      ["The procedure would have been quicker ___ the measurements been taken in advance.", "would", "were", "had", 2, "Đảo điều kiện loại 3 dùng had + chủ ngữ + quá khứ phân từ, trong câu này là had the measurements been taken.", "Ngữ pháp"],
+    ],
+    vocabulary: [
+      ["An early error can ___ through later calculations, affecting every result in the table.", "propagate", "postpone", "prohibit", 0, "Propagate là lan truyền qua các bước tính sau.", "Từ theo ngữ cảnh"],
+      ["The spokesperson was careful not to ___ endorsement of the proposal before the board had discussed it.", "deduce", "imply", "impose", 1, "Imply endorsement là ngầm cho thấy đã ủng hộ dù không nói thẳng.", "Từ theo ngữ cảnh"],
+    ],
+  },
+};
+
 function interleave<T>(groups: T[][]) {
   return Array.from({ length: Math.max(...groups.map((group) => group.length)) }, (_, index) =>
     groups.flatMap((group) => (group[index] === undefined ? [] : [group[index]])),
@@ -263,10 +297,7 @@ export function coreMock(target: Level) {
         const isGrammar = section === "grammar";
         const source = [
           ...grammar[level].filter((question) => (isGrammar ? !question.kind : !!question.kind)),
-          ...grammarBank[level].filter(
-            (question) => question.kind?.startsWith("Ngữ pháp") === isGrammar,
-          ),
-          ...extraCore[level][section].map(([prompt, a, b, c, correct, why, kind]) =>
+          ...[...extraCore[level][section], ...mockCoreSupplement[level][section]].map(([prompt, a, b, c, correct, why, kind]) =>
             q(prompt, a, b, c, correct, why, undefined, kind),
           ),
         ];
@@ -389,7 +420,32 @@ export function readingMock() {
         "Hiểu câu",
       ),
     ]),
-    ...group("2", "B2", [readingBank.B1[1], readingBank.B2[1]]),
+    ...group("2", "B2", [
+      {
+        prompt: "Put the instructions for reserving the meeting room in order.",
+        order: [
+          "Once you receive a confirmation, share the room number with the other attendees.",
+          "First, open the booking calendar and choose an available time.",
+          "Then enter the meeting title and submit the request.",
+        ],
+        choices: ["A → B → C", "A → C → B", "B → A → C", "B → C → A", "C → A → B", "C → B → A"],
+        correct: 3,
+        explanation: "Chọn giờ, gửi yêu cầu, rồi chia sẻ số phòng sau khi nhận xác nhận.",
+        kind: "Liên kết văn bản",
+      },
+      {
+        prompt: "Arrange the report about a community kitchen.",
+        order: [
+          "The team advertised the trial locally after they found a suitable kitchen.",
+          "Within a month of that announcement, twenty people had signed up.",
+          "The organisers first looked for a room with equipment and enough space.",
+        ],
+        choices: ["A → B → C", "A → C → B", "B → A → C", "B → C → A", "C → A → B", "C → B → A"],
+        correct: 4,
+        explanation: "Tìm phòng trước. Sau khi tìm được phòng mới thông báo, rồi có người đăng ký.",
+        kind: "Liên kết văn bản",
+      },
+    ]),
     ...group(
       "3",
       "B2",
@@ -417,10 +473,20 @@ export function readingMock() {
   ];
 }
 
-export function listeningMock(target: Level) {
+export function listeningMock() {
+  const solo = (level: Level) =>
+    listening[level].questions.map((question, index) =>
+      tagQuestion(
+        { ...question, audioId: level },
+        "listening",
+        level,
+        `mock-listening-${level}-${index + 1}`,
+        "Thông tin và ý chính",
+      ),
+    );
   return [
-    ...practiceQuestions("listening", "B1").slice(0, 3),
-    ...practiceQuestions("listening", target === "B1" ? "B2" : target).slice(3, 6),
+    ...solo("B1"),
+    ...solo("B2"),
     ...dialogues.flatMap((item, part) =>
       item.questions.map((question, index) =>
         tagQuestion(
@@ -432,7 +498,7 @@ export function listeningMock(target: Level) {
         ),
       ),
     ),
-    ...practiceQuestions("listening", "C1").slice(6),
+    ...solo("C1"),
   ];
 }
 
@@ -467,21 +533,29 @@ export const mockWriting: OpenTask[] = [
       "I recently moved to the area and would like to meet my neighbours. I enjoy taking photos and hope to learn more about the local community.",
   },
   {
-    ...writingBank.B1,
     title: "Part 3 · Join the club discussion",
+    limit: "30–40 từ mỗi ô",
+    prompt: "Members of the community club are discussing activities for the next month. Respond to all three posts in the group chat.",
     fields: [
-      field("What activity do you enjoy in your neighbourhood?", 30, 40),
-      field("When is a good time for the club to meet?", 30, 40),
-      field("How could the club make new members feel welcome?", 30, 40),
+      field("Inez: Which activity would you like the club to organise?", 30, 40),
+      field("Lucas: What can we do to include people who work on Saturdays?", 30, 40),
+      field("Ava: What is a simple way to welcome someone who comes alone?", 30, 40),
     ],
+    guide: "Trả lời đúng câu hỏi của từng thành viên. Gắn đề xuất với lý do hoặc ví dụ cụ thể. Dùng giọng hội thoại lịch sự.",
+    phrases: ["It would be great to…", "We could offer…", "One simple idea is to…"],
+    sample: "I would like the club to organise a short walk with a local historian. I pass several old buildings on my way to work, and it would be interesting to hear how they were used.\n\nWe could offer a weekday evening activity as well as the Saturday session. The two sessions do not have to be identical, but both should give people a chance to meet other members and suggest future events.\n\nOne simple idea is to have a volunteer wait at the entrance. They could introduce anyone arriving alone to a small group, then explain the first activity so the new person knows how to join in.",
   },
   {
-    ...writingBank.B2,
-    title: "Part 4 · Write two emails",
+    title: "Part 4 · Respond to a change of venue",
+    limit: "40–50 / 120–150 từ",
+    prompt: "The community club planned an outdoor exhibition for next Saturday. The organiser has announced that it will move to a smaller central hall. Write a message to a club friend and a formal email to the organiser. Explain one effect of the change and suggest a practical response.",
     fields: [
-      field("Informal email · To a friend", 40, 50),
-      field("Formal email · To the event organiser", 120, 150),
+      field("Informal email · To a club friend", 40, 50),
+      field("Formal email · To the exhibition organiser", 120, 150),
     ],
+    guide: "Cả hai thư cần nói rõ ảnh hưởng và đề xuất. Tin bạn bè có thể nhắc việc hai người sẽ làm. Email trang trọng nêu phương án và yêu cầu người tổ chức phản hồi.",
+    phrases: ["Have you heard about…?", "I am writing regarding…", "Could you please confirm…?"],
+    sample: "Hi Sam, did you see that the exhibition has moved indoors? Our display might be too wide for the smaller hall. Shall we bring just the folding board and show the extra photos on a tablet? We can meet early to check how much space we have.\n\nDear Exhibition Organiser,\nI am writing regarding the change of venue for next Saturday's community exhibition. I understand that the central hall will protect visitors and equipment from the weather. My group planned a display with two freestanding boards, however, and we may not have room to set them up safely.\nCould you please confirm the width of each display area before Friday? If space is limited, we can bring one board and make the remaining photographs available on a tablet. It might also help to give exhibitors a short setup slot in advance so that we do not all arrive at the entrance at once.\nThank you for your help. Please let me know if you would like a sketch of our revised display.\nYours faithfully,\nTaylor Nguyen",
   },
 ];
 

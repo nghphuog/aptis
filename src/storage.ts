@@ -21,7 +21,7 @@ export type Profile = {
 
 export type Attempt = {
   id: string;
-  type: Skill | "daily" | "placement";
+  type: Skill | "daily" | "placement" | "mixed";
   level: Level;
   title: string;
   date: string;
@@ -45,6 +45,7 @@ export type Progress = {
   review: ReviewItem[];
   breaks: number;
   games: number;
+  seen?: string[];
   knowledge?: { bookmarks: string[]; reviewed: string[] };
 };
 
@@ -98,6 +99,7 @@ export function hasLearningHistory(progress: Progress) {
     progress.attempts.length > 0 ||
     progress.rests.length > 0 ||
     progress.review.length > 0 ||
+    (progress.seen?.length ?? 0) > 0 ||
     Object.keys(progress.days).length > 0 ||
     progress.breaks > 0 ||
     progress.games > 0 ||
@@ -122,13 +124,23 @@ export async function loadProgress(): Promise<Progress> {
   });
 }
 
-export async function saveProgress(progress: Progress) {
+export async function saveProgress(progress: Progress, replace = false) {
   const database = await db();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction("learning", "readwrite");
-    tx.objectStore("learning").put(progress, "progress");
     tx.oncomplete = () => resolve();
     tx.onabort = tx.onerror = () => reject(tx.error);
+    const store = tx.objectStore("learning");
+    if (replace) {
+      store.put(progress, "progress");
+    } else {
+      const request = store.get("progress");
+      request.onsuccess = () => {
+        const previous = request.result as Progress | undefined;
+        const seen = [...new Set([...(previous?.seen ?? []), ...(progress.seen ?? [])])];
+        store.put({ ...progress, seen }, "progress");
+      };
+    }
   });
 }
 
@@ -291,6 +303,7 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
     typeof value.title === "string" &&
     (value.type === "daily" ||
       value.type === "placement" ||
+      value.type === "mixed" ||
       skills.some((skill) => skill.id === value.type)) &&
     validLevel(value.level) &&
     validDate(value.date) &&
@@ -361,7 +374,7 @@ export async function readBackup(file: File): Promise<{ profile: Profile; progre
   const data: unknown = JSON.parse(await file.text());
   if (!record(data) || data.version !== 1 || !isProfile(data.profile) || !record(data.progress))
     throw new Error("Tệp không đúng định dạng.");
-  const { days, rests, attempts, review, breaks, games, knowledge } = data.progress;
+  const { days, rests, attempts, review, breaks, games, knowledge, seen } = data.progress;
   let knowledgeState: Progress["knowledge"];
   if (knowledge !== undefined) {
     if (!record(knowledge) || !strings(knowledge.bookmarks) || !strings(knowledge.reviewed))
@@ -390,7 +403,8 @@ export async function readBackup(file: File): Promise<{ profile: Profile; progre
         isQuestion(item.question),
     ) ||
     !nonNegative(breaks) ||
-    !nonNegative(games)
+    !nonNegative(games) ||
+    (seen !== undefined && !strings(seen))
   )
     throw new Error("Tiến độ trong tệp không hợp lệ.");
   return {
@@ -401,6 +415,7 @@ export async function readBackup(file: File): Promise<{ profile: Profile; progre
       review,
       breaks,
       games,
+      ...(seen ? { seen: [...new Set(seen)] } : {}),
       ...(knowledgeState ? { knowledge: knowledgeState } : {}),
       attempts: attempts.map(({ audio, ...attempt }) => ({
         ...attempt,

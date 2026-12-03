@@ -148,3 +148,4 @@
 # Small learning assets must work in standard production checkouts.
 /public/audio/*.mp3  -filter -diff -merge -text
 /public/images/bloom-desk.webp -filter -diff -merge -text
+/public/images/bike-repair-speaking.webp -filter -diff -merge -text

@@ -2,14 +2,14 @@
 
 ## Phạm vi
 
-Bài chẩn đoán dùng học liệu do Bloom biên soạn. Không sử dụng đề thi thật, không sao chép bài mẫu chính thức, không có thang điểm Aptis/CEFR và không xác nhận trình độ. Nhóm B1/B2/C1 là **mức mục tiêu biên soạn**, chưa được hiệu chuẩn bằng dữ liệu thí sinh. Câu hỏi cũng có trong kho Luyện Section, nên kết quả có thể bị ảnh hưởng nếu người học đã gặp câu.
+Bài chẩn đoán dùng học liệu do Bloom biên soạn. Không sử dụng đề thi thật, không sao chép bài mẫu chính thức, không có thang điểm Aptis/CEFR và không xác nhận trình độ. Nhóm B1/B2/C1 là **mức mục tiêu biên soạn**, chưa được hiệu chuẩn bằng dữ liệu thí sinh. Bài đánh giá dùng kho riêng, tách khỏi Luyện nhanh, Luyện Section và đề mô phỏng. Nếu người học đã mở câu ở bản cũ hoặc làm lại bài đánh giá, app hiển thị số câu đã gặp trong lựa chọn hiện tại.
 
 Tài liệu đối chiếu khi tiếp tục biên soạn và hiệu chuẩn:
 
 - [British Council · Aptis ESOL](https://www.britishcouncil.org/exam/aptis) — cấu trúc các biến thể, bài mẫu và cách báo cáo chính thức.
 - [Hội đồng Châu Âu · CEFR Descriptors](https://www.coe.int/en/web/common-european-framework-reference-languages/cefr-descriptors) — tham chiếu mô tả các hoạt động giao tiếp và năng lực. App tóm tắt bằng tiếng Việt, không trích nguyên văn.
 
-Các trang trên trả về HTTP 403 trong môi trường triển khai, vì vậy nội dung không được trình bày là đã kiểm chứng trực tiếp với sổ tay hiện hành hay được hai tổ chức phê duyệt.
+Xem thêm [cấu trúc Aptis ESOL General tại Việt Nam](https://www.britishcouncil.vn/thi/aptis/cac-phien-ban/thong-dung) và [dạng bài General](https://www.britishcouncil.org/exam/english/aptis/prepare-general).
 
 ## Ma trận nội dung
 
@@ -30,6 +30,14 @@ Thiết kế lấy cảm hứng từ một số dạng Aptis ESOL General/Advanc
 - **Mô phỏng General:** Core 25 câu ngữ pháp + 25 câu từ vựng, Reading 4 phần (hai đoạn sắp xếp, bốn quan điểm, một bài dài có tiêu đề dư), Listening có hội thoại hai giọng tổng hợp, Writing và Speaking 4 phần liên tiếp. Thời lượng tham chiếu, không tự nộp; không tái tạo đủ số lượng câu, giới hạn phát audio, cách ghi âm từng câu và điều kiện chấm của kỳ thi.
 - **Phân tích:** Biểu đồ không gộp điểm tổng của mô phỏng (nhiều nhóm độ khó) với điểm Section theo band; các câu có phân loại vẫn dùng trong phân tích dạng bài. Với nhiều lượt cùng dạng, app mô tả độ ổn định trên mẫu. Dữ liệu gốc, bookmark và báo cáo chẩn đoán đi kèm JSON; thống kê chi tiết được tính lại từ dữ liệu và có thể tải dưới dạng văn bản.
 - **Kiến thức:** Metadata ghi ID, kỹ năng, phần/dạng, mức mục tiêu, chủ đề, độ khó nội bộ, bẫy phổ biến và ID lý thuyết. Câu hỏi cũ trong bản sao lưu vẫn mở được lý thuyết bằng liên kết dự phòng theo dạng câu và lời giải.
+
+## Luyện thường xuyên
+
+- **Luyện nhanh:** 8, 12 hoặc 16 câu theo mục tiêu thời gian. Luân phiên Ngữ pháp & Từ vựng, Đọc và Nghe. Câu của cùng một đoạn đọc hoặc đoạn nghe được đặt cạnh nhau trong phiên.
+- **Luyện Section:** mỗi lượt có tối đa 8 câu hoặc một đề Viết/Nói chưa gặp. Số lượng còn lại hiển thị theo mức B1/B2/C1. App ghi nhận từng câu khi mở, kể cả khi thoát bài. Lịch sử câu đã gặp đi cùng bản sao lưu JSON. Các lượt có trước thay đổi vẫn được tính qua đáp án đã lưu.
+- **Trợ giúp:** mở gợi ý, quy tắc, ví dụ và bẫy ngay trong phiên luyện. Bài làm vẫn ở nguyên vị trí. Thư viện khớp chủ điểm với câu mới nếu kho còn câu phù hợp ở mức đang chọn.
+- **Sổ ôn tập:** làm lại câu sai theo lựa chọn. Sau khi tự kiểm tra, hẹn ôn ngày mai hoặc tăng khoảng cách qua 1, 3, 7 và 14 ngày. Cách tổ chức kết hợp [luyện truy hồi và ôn cách quãng](https://ies.ed.gov/ncee/WWC/PracticeGuide/1/Published).
+- **Bộ mô phỏng General:** bộ cố định, có thể làm lại theo chủ đích. Core có 25 câu Ngữ pháp và 25 câu Từ vựng. Đọc có 4 phần và bài ghép tiêu đề. Phần Nghe mẫu có 15 câu và giọng tổng hợp. Viết và Nói có 4 phần và bài mẫu để đối chiếu sau khi làm. Thời gian tham khảo hiển thị theo hợp phần. Mô phỏng và đánh giá dùng trợ giúp sau khi kết thúc phần hoặc xem kết quả.
 
 ## Quy trình rà soát và phát hành
 

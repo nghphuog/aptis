@@ -1,16 +1,13 @@
 import {
-  grammar,
   listening,
   q,
-  reading,
-  speaking,
-  writing,
   type Level,
   type OpenTask,
   type Question,
 } from "./content";
-import { tagQuestion, tagTask } from "./knowledge-data";
+import { tagQuestion } from "./knowledge-data";
 import { dialogues } from "./exam-listening";
+import { practiceListening } from "./practice-listening";
 
 export type Clip = { id: string; transcript: string; keywords: string[]; questions: Question[] };
 
@@ -741,21 +738,6 @@ export const speakingBank: Record<Level, OpenTask> = {
   },
 };
 
-export function practiceQuestions(skill: "grammar" | "reading" | "listening", level: Level) {
-  const existing =
-    skill === "grammar"
-      ? grammar[level]
-      : skill === "reading"
-        ? reading[level]
-        : listening[level].questions.map((question) => ({ ...question, audioId: level }));
-  return [
-    ...existing.map((question, index) =>
-      tagQuestion(question, skill, level, `${skill}-${level}-original-${index + 1}`),
-    ),
-    ...taggedAssessmentGroup(skill, level),
-  ];
-}
-
 export function taggedAssessmentGroup(skill: "grammar" | "reading" | "listening", level: Level) {
   const group =
     skill === "grammar"
@@ -768,26 +750,11 @@ export function taggedAssessmentGroup(skill: "grammar" | "reading" | "listening"
   );
 }
 
-export function practiceTasks(skill: "writing" | "speaking", level: Level) {
-  const tasks =
-    skill === "writing"
-      ? [...writing[level], writingBank[level]]
-      : [...speaking[level], speakingBank[level]];
-  return tasks.map((task, index) =>
-    tagTask(
-      task,
-      skill,
-      level,
-      `${skill}-${level}-${index + 1}`,
-      `${skill === "writing" ? "Writing" : "Speaking"} · Đề mẫu`,
-    ),
-  );
-}
-
 export const audioBank = Object.fromEntries([
   ...Object.entries(listening),
   ...Object.values(listeningBank)
     .flat()
     .map((item) => [item.id, item] as const),
   ...dialogues.map((item) => [item.id, item] as const),
+  ...practiceListening.map((item) => [item.id, item] as const),
 ]) as Record<string, Pick<Clip, "transcript" | "keywords">>;
