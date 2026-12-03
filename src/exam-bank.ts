@@ -1,0 +1,544 @@
+import { grammar, levels, q, type Level, type OpenTask, type Question } from "./content";
+import { grammarBank, practiceQuestions, readingBank, writingBank } from "./assessment-bank";
+import { dialogues } from "./exam-listening";
+import { tagQuestion } from "./knowledge-data";
+
+export const exampleMinutes = {
+  grammar: 25,
+  reading: 35,
+  listening: 40,
+  writing: 50,
+  speaking: 12,
+};
+type Item = [string, string, string, string, number, string, string];
+const extraCore: Record<Level, { grammar: Item[]; vocabulary: Item[] }> = {
+  B1: {
+    grammar: [
+      [
+        "These windows ___ every Friday.",
+        "are cleaned",
+        "cleaned",
+        "are cleaning",
+        0,
+        "Cửa sổ được lau: hiện tại đơn bị động, are + V3.",
+        "Bị động",
+      ],
+      [
+        "Mina asked me where ___ from.",
+        "did I come",
+        "I came",
+        "came I",
+        1,
+        "Trong câu hỏi gián tiếp, chủ ngữ đứng trước động từ.",
+        "Câu gián tiếp",
+      ],
+      [
+        "I’m used to ___ early for this job.",
+        "wake up",
+        "woke up",
+        "waking up",
+        2,
+        "Sau ‘be used to’ dùng danh từ hoặc V-ing.",
+        "Mẫu động từ",
+      ],
+      [
+        "I’ll call you as soon as I ___ home.",
+        "get",
+        "will get",
+        "got",
+        0,
+        "Sau ‘as soon as’ nói về tương lai, dùng hiện tại đơn.",
+        "Mệnh đề thời gian",
+      ],
+    ],
+    vocabulary: [
+      [
+        "I need to ___ a book from the library for my project.",
+        "lend",
+        "borrow",
+        "return to",
+        1,
+        "Người nói lấy sách dùng tạm: borrow from.",
+        "Chọn từ theo ngữ cảnh",
+      ],
+      [
+        "Which phrase means ‘move to the side of the road and stop’?",
+        "turn on",
+        "set off",
+        "pull over",
+        2,
+        "Trong ngữ cảnh giao thông, pull over là tấp vào lề rồi dừng.",
+        "Ghép nghĩa",
+      ],
+      [
+        "Which verb completes ‘___ a decision’?",
+        "make",
+        "take up",
+        "do",
+        0,
+        "Make a decision là kết hợp từ thông dụng cho việc ra quyết định.",
+        "Kết hợp từ",
+      ],
+      [
+        "What is the closest meaning of ‘reply’ in a message?",
+        "promise",
+        "answer",
+        "notice",
+        1,
+        "Reply là phản hồi, tương đương answer trong ngữ cảnh này.",
+        "Từ đồng nghĩa",
+      ],
+    ],
+  },
+  B2: {
+    grammar: [
+      [
+        "___ the cost, the project was approved.",
+        "Although",
+        "However",
+        "Despite",
+        2,
+        "Despite đi với cụm danh từ ‘the cost’.",
+        "Từ nối",
+      ],
+      [
+        "The applicants ___ for interview will receive an email.",
+        "selected",
+        "selecting",
+        "who select",
+        0,
+        "Selected for interview là mệnh đề quan hệ rút gọn bị động.",
+        "Mệnh đề quan hệ",
+      ],
+      [
+        "Had I known about the delay, I ___ a different route.",
+        "took",
+        "would have taken",
+        "would take tomorrow",
+        1,
+        "Điều kiện trái với quá khứ: had + V3, would have + V3.",
+        "Điều kiện",
+      ],
+      [
+        "Which is the most suitable request in a formal email?",
+        "Send me the form, will you?",
+        "Hey, got the form?",
+        "I would be grateful if you could send me the form.",
+        2,
+        "Mẫu ‘I would be grateful if…’ phù hợp với văn phong trang trọng.",
+        "Văn phong",
+      ],
+    ],
+    vocabulary: [
+      [
+        "The two sides finally ___ an agreement.",
+        "reached",
+        "arrived",
+        "found out",
+        0,
+        "Reach an agreement là đạt được thỏa thuận.",
+        "Kết hợp từ",
+      ],
+      [
+        "The manager asked us to ___ the proposal until we had more evidence.",
+        "look after",
+        "put off discussing",
+        "get away with",
+        1,
+        "Put off + V-ing nghĩa là hoãn hành động.",
+        "Chọn từ theo ngữ cảnh",
+      ],
+      [
+        "Which word is closest to ‘feasible’ in ‘a feasible plan’?",
+        "expensive",
+        "final",
+        "practicable",
+        2,
+        "Feasible và practicable đều chỉ việc có thể thực hiện.",
+        "Từ đồng nghĩa",
+      ],
+      [
+        "We need to take these concerns into ___.",
+        "account",
+        "notice",
+        "permission",
+        0,
+        "Take something into account nghĩa là tính đến điều gì.",
+        "Kết hợp từ",
+      ],
+    ],
+  },
+  C1: {
+    grammar: [
+      [
+        "Only after the audit ___ the scale of the shortfall.",
+        "we understood",
+        "did we understand",
+        "understood we",
+        1,
+        "Đảo trợ động từ ở mệnh đề chính sau ‘Only after…’.",
+        "Đảo ngữ",
+      ],
+      [
+        "It was the uncertainty about funding ___ led them to postpone the work.",
+        "what",
+        "whose",
+        "that",
+        2,
+        "Câu chẻ It was X that … làm nổi bật X.",
+        "Câu chẻ",
+      ],
+      [
+        "The results are promising, ___ the sample is too small for firm conclusions.",
+        "whereby",
+        "although",
+        "despite",
+        1,
+        "Although nối một mệnh đề đầy đủ và diễn tả nhượng bộ; despite đi với danh từ hoặc V-ing.",
+        "Từ nối",
+      ],
+      [
+        "___ early assurances, the timetable remained uncertain.",
+        "Notwithstanding",
+        "However",
+        "Even though",
+        0,
+        "Notwithstanding là giới từ trang trọng, có nghĩa ‘mặc dù’.",
+        "Văn phong",
+      ],
+    ],
+    vocabulary: [
+      [
+        "Which word best describes a claim supported only by personal stories?",
+        "conclusive",
+        "impartial",
+        "anecdotal",
+        2,
+        "Anecdotal chỉ bằng chứng từ trải nghiệm riêng lẻ.",
+        "Ghép nghĩa",
+      ],
+      [
+        "The policy was designed to ___ the risk of disruption.",
+        "mitigate",
+        "provoke",
+        "sustain",
+        0,
+        "Mitigate the risk là giảm rủi ro; provoke trái hướng.",
+        "Chọn từ theo ngữ cảnh",
+      ],
+      [
+        "The second study lends ___ to the original hypothesis.",
+        "permission",
+        "credence",
+        "breadth",
+        1,
+        "Lend credence to nghĩa là làm tăng độ tin cậy.",
+        "Kết hợp từ",
+      ],
+      [
+        "Which phrase is closest to ‘tentatively endorse’?",
+        "reject without discussion",
+        "approve unconditionally",
+        "support with reservations",
+        2,
+        "Tentatively hàm ý ủng hộ dè dặt, chưa cam kết chắc chắn.",
+        "Từ đồng nghĩa",
+      ],
+    ],
+  },
+};
+
+function interleave<T>(groups: T[][]) {
+  return Array.from({ length: Math.max(...groups.map((group) => group.length)) }, (_, index) =>
+    groups.flatMap((group) => (group[index] === undefined ? [] : [group[index]])),
+  ).flat();
+}
+
+export function coreMock(target: Level) {
+  const ordered = [target, ...levels.filter((level) => level !== target)];
+  const parts = (["grammar", "vocabulary"] as const).flatMap((section) =>
+    interleave(
+      ordered.map((level) => {
+        const aptisPart = section === "grammar" ? "Core · Grammar" : "Core · Vocabulary";
+        const isGrammar = section === "grammar";
+        const source = [
+          ...grammar[level].filter((question) => (isGrammar ? !question.kind : !!question.kind)),
+          ...grammarBank[level].filter(
+            (question) => question.kind?.startsWith("Ngữ pháp") === isGrammar,
+          ),
+          ...extraCore[level][section].map(([prompt, a, b, c, correct, why, kind]) =>
+            q(prompt, a, b, c, correct, why, undefined, kind),
+          ),
+        ];
+        return source.map((question, index) => {
+          const tagged = tagQuestion(
+            question,
+            "grammar",
+            level,
+            `mock-${section}-${level}-${index + 1}`,
+            "Core Aptis",
+          );
+          return { ...tagged, meta: { ...tagged.meta!, aptisPart } };
+        });
+      }),
+    ).slice(0, 25),
+  );
+  return parts;
+}
+
+export const article = [
+  "For years the council used the number of books borrowed to decide whether a neighbourhood library was busy. The figure was easy to collect and simple to explain in a budget meeting. Yet a branch manager noticed that the reading room was full on mornings when very few books left the building. Some visitors were filling in forms, others were revising for exams, and a few came for somewhere warm and quiet. These uses did not appear in the borrowing data, although the service would have been less useful without them.",
+  "The council decided to investigate rather than replace one headline number with another. At three branches it counted visits at different times of day and asked a short question near the exit: what had brought the person in? To reach people who rarely filled in forms, staff offered paper slips, brief interviews and a version in several languages. Collecting the information took longer than checking loans. It also made clear how much an apparently neutral method could depend on who had the time, confidence or language skills to respond. Staff kept a separate record of the times when interviews were offered. That helped the team notice when a branch seemed to attract only one kind of visitor simply because the survey had not taken place during its evening sessions.",
+  "One finding surprised the team. A weekday study room appeared underused around midday, so the council had considered moving a popular children's session into it. Interviews revealed that the room filled up immediately after nearby schools closed. The busiest period lasted less than an hour, but it mattered greatly to pupils who had no quiet desk at home. The comparison showed why averages can be misleading: the same number of visits spread over a day would have suggested a very different need for space.",
+  "The project also exposed a difficult trade-off. Extending evening hours would help workers on ordinary schedules, but this would require trained staff at times when the bus service to some branches was poor. Volunteers offered to keep the rooms open, yet the branch manager pointed out that visitors often came for help with confidential documents. A volunteer could give directions or welcome someone without necessarily being able to handle those requests. The team had to distinguish keeping a door open from providing the service people actually expected.",
+  "Rather than make every branch deliver identical activities, the team recommended a common baseline and room for local choices. Each branch would provide borrowing, study space and a way to ask for assistance. On top of that, managers could respond to their neighbourhood: a smaller branch near a college might prioritise quiet desks, while another might run classes on using public services online. A flexible model would only be fair, the team argued, if people could see what every branch guaranteed and how local decisions were made.",
+  "The council recognised that its findings were not a promise of immediate improvement. The consultation took place in winter, when demand for warm indoor space might be higher. It also took place during an exam period. Instead of announcing that the experiment had proved what every branch needed, the council published its limitations and scheduled checks for summer. It invited community groups to point out which voices were still missing, especially among people who did not currently use a library and therefore had no reason to answer a survey at the door.",
+  "A year later, the council still published borrowing figures, but it no longer treated them as a ranking of branches. It reported visits, availability of study space and the kinds of assistance people requested, with short explanations where local patterns differed. The aim was not to make an impressive dashboard. It was to make funding decisions intelligible: residents could see why a quiet-looking branch remained open, or why a busy one needed changes despite already attracting many people. The most useful outcome was a better conversation about what libraries were for.",
+];
+
+const headings = [
+  "Making funding decisions easier to understand",
+  "A peak hidden by the daily average",
+  "When access requires more than an open door",
+  "What borrowing figures failed to show",
+  "The case for replacing all paid staff",
+  "Testing what a pilot cannot yet prove",
+  "Gathering evidence beyond loan records",
+  "A common baseline with room for local needs",
+  "Why all branches need the same opening hours",
+];
+const headingKeys = [3, 6, 1, 2, 7, 5, 0];
+const headingExplanations = [
+  "Đoạn mở đầu đối chiếu số lượt mượn với các cách dùng không được ghi nhận.",
+  "Trọng tâm là cách lấy dữ liệu đa dạng hơn và giảm thiên lệch người trả lời.",
+  "Mức trung bình che mất một giờ cao điểm có ý nghĩa đối với học sinh.",
+  "Đoạn phân biệt việc mở cửa với khả năng hỗ trợ chuyên môn, bảo mật.",
+  "Giải pháp gồm tiện ích tối thiểu chung và lựa chọn thích ứng từng khu vực.",
+  "Tác giả nêu giới hạn theo mùa và lịch thi, rồi đề nghị kiểm tra tiếp.",
+  "Kết luận nhấn vào việc giải thích quyết định ngân sách cho người dân.",
+];
+
+const voices =
+  "A · Amira: I do not mind a fixed timetable, provided the course offers feedback from an experienced tutor.\nB · Ben: I would rather work at my own pace, even if there is no feedback. I need to plan around changing shifts.\nC · Cam: I joined because I wanted to meet people with similar goals. Finishing the syllabus is less important to me than staying motivated together.\nD · Diya: I am most concerned about how much the course costs. I would pay a little extra only if I could keep using the materials afterwards.";
+
+export function readingMock() {
+  const choices = ["Amira", "Ben", "Cam", "Diya"];
+  const opinion = [
+    [
+      "Who places most value on learning in a group?",
+      2,
+      "Cam đặt động lực cùng nhau trên việc hoàn thành giáo trình.",
+    ],
+    [
+      "Who accepts a fixed schedule in exchange for feedback?",
+      0,
+      "Amira chấp nhận lịch cố định nếu được người dạy góp ý.",
+    ],
+    [
+      "Who would give up feedback to have more control over study time?",
+      1,
+      "Ben ưu tiên tự điều chỉnh nhịp học vì ca làm thay đổi.",
+    ],
+    [
+      "Who might pay more if they could retain access to materials?",
+      3,
+      "Diya chỉ cân nhắc trả thêm nếu dùng được tài liệu về sau.",
+    ],
+  ] as const;
+  const group = (part: string, level: Level, items: Question[]) =>
+    items.map((question, index) => {
+      const tagged = tagQuestion(
+        question,
+        "reading",
+        level,
+        `mock-reading-${part}-${index + 1}`,
+        "Cộng đồng & học tập",
+      );
+      return { ...tagged, meta: { ...tagged.meta!, aptisPart: `Reading · Part ${part}` } };
+    });
+  return [
+    ...group("1", "B1", [
+      q(
+        "The library is ___ to all residents, including people without a membership card.",
+        "open",
+        "closed",
+        "private",
+        0,
+        "‘Open to’ nghĩa là có thể sử dụng hoặc tham gia.",
+        undefined,
+        "Hiểu câu",
+      ),
+      q(
+        "We moved the class to the evening ___ more people could attend.",
+        "although",
+        "so that",
+        "unless",
+        1,
+        "‘So that’ giới thiệu mục đích việc chuyển giờ.",
+        undefined,
+        "Hiểu câu",
+      ),
+      q(
+        "The study room is on the second ___, next to the stairs.",
+        "street",
+        "door",
+        "floor",
+        2,
+        "‘Second floor’ là tầng thứ hai của tòa nhà.",
+        undefined,
+        "Hiểu câu",
+      ),
+    ]),
+    ...group("2", "B2", [readingBank.B1[1], readingBank.B2[1]]),
+    ...group(
+      "3",
+      "B2",
+      opinion.map(([prompt, correct, explanation]) => ({
+        prompt,
+        correct,
+        explanation,
+        choices,
+        source: voices,
+        kind: "Ghép quan điểm",
+      })),
+    ),
+    ...group(
+      "4",
+      "C1",
+      article.map((text, index) => ({
+        prompt: `Choose the best heading for paragraph ${index + 1}. Use each heading at most once.`,
+        choices: headings,
+        correct: headingKeys[index],
+        explanation: headingExplanations[index],
+        source: `Paragraph ${index + 1}\n\n${text}`,
+        kind: "Văn bản dài · Ghép tiêu đề",
+      })),
+    ),
+  ];
+}
+
+export function listeningMock(target: Level) {
+  return [
+    ...practiceQuestions("listening", "B1").slice(0, 3),
+    ...practiceQuestions("listening", target === "B1" ? "B2" : target).slice(3, 6),
+    ...dialogues.flatMap((item, part) =>
+      item.questions.map((question, index) =>
+        tagQuestion(
+          question,
+          "listening",
+          part === 0 ? "B2" : "C1",
+          `mock-listening-${part + 1}-${index + 1}`,
+          "Công sở & dịch vụ",
+        ),
+      ),
+    ),
+    ...practiceQuestions("listening", "C1").slice(6),
+  ];
+}
+
+type Field = NonNullable<OpenTask["fields"]>[number];
+const field = (prompt: string, min: number, max: number): Field => ({ prompt, min, max });
+export const mockWriting: OpenTask[] = [
+  {
+    title: "Part 1 · Join the community club",
+    limit: "1–5 từ mỗi ô",
+    prompt: "You are joining a community club. Complete the form with words or short phrases.",
+    fields: [
+      field("Where do you live?", 1, 5),
+      field("What do you do?", 1, 5),
+      field("Which activity do you enjoy?", 1, 5),
+      field("When are you free?", 1, 5),
+      field("How did you hear about us?", 1, 5),
+    ],
+    guide: "Trả lời trực tiếp bằng từ hoặc cụm từ ngắn, không cần câu đầy đủ.",
+    phrases: ["On Saturday mornings", "From a friend"],
+    sample:
+      "1. In central Hanoi.\n2. A university student.\n3. Photography.\n4. On Saturday mornings.\n5. From a friend.",
+  },
+  {
+    title: "Part 2 · Tell the club about yourself",
+    limit: "20–30 từ",
+    prompt:
+      "You have joined the community club. Introduce yourself and explain why you want to take part.",
+    fields: [field("Your introduction", 20, 30)],
+    guide: "Dùng hai câu liên kết: giới thiệu ngắn, rồi nêu lý do.",
+    phrases: ["I recently moved to…", "I’d like to…"],
+    sample:
+      "I recently moved to the area and would like to meet my neighbours. I enjoy taking photos and hope to learn more about the local community.",
+  },
+  {
+    ...writingBank.B1,
+    title: "Part 3 · Join the club discussion",
+    fields: [
+      field("What activity do you enjoy in your neighbourhood?", 30, 40),
+      field("When is a good time for the club to meet?", 30, 40),
+      field("How could the club make new members feel welcome?", 30, 40),
+    ],
+  },
+  {
+    ...writingBank.B2,
+    title: "Part 4 · Write two emails",
+    fields: [
+      field("Informal email · To a friend", 40, 50),
+      field("Formal email · To the event organiser", 120, 150),
+    ],
+  },
+];
+
+const picture = {
+  path: "images/bloom-desk.webp",
+  alt: "Sách mở và tách xanh trên bàn cạnh cửa sổ.",
+};
+const groupPicture = {
+  path: "images/group-study.svg",
+  alt: "Ba người cùng học quanh bàn ở thư viện.",
+};
+export const mockSpeaking: OpenTask[] = [
+  {
+    title: "Part 1 · Talk about yourself",
+    limit: "30 giây mỗi câu",
+    prompt:
+      "1. What do you usually do at weekends?\n2. Where do you like to study?\n3. Tell me about a hobby you enjoy.",
+    guide: "Trả lời trực tiếp từng câu. Mở rộng bằng một chi tiết và một lý do.",
+    phrases: ["At weekends, I usually…", "I especially enjoy…"],
+    sample:
+      "At weekends I usually visit my sister and we cook together. I like studying at the library because it's quieter than my flat. My favourite hobby is taking photos; I often walk around the city to find new places to photograph.",
+  },
+  {
+    title: "Part 2 · Describe one picture",
+    limit: "45 giây mỗi câu",
+    images: [picture],
+    prompt:
+      "1. Describe what you can see in the picture.\n2. Tell me about a place where you like to read.\n3. Why might some people prefer to read a printed book rather than use a screen?",
+    guide: "Từ mô tả tổng quan đến chi tiết; với câu 2 và 3, đưa ví dụ hoặc lý do.",
+    phrases: ["In the foreground…", "Some people might prefer…"],
+    sample:
+      "The picture shows a quiet desk beside a window. There is an open book and a green cup in the foreground. I like to read on the balcony because I can sit outside without being in a busy place. Some readers prefer print because it lets them concentrate without receiving notifications, although a screen can be easier to carry.",
+  },
+  {
+    title: "Part 3 · Compare two places to study",
+    limit: "45 giây mỗi câu",
+    images: [picture, groupPicture],
+    prompt:
+      "1. Compare the two pictures.\n2. What are the advantages of each study setting?\n3. Which setting would you choose to prepare for a difficult exam, and why?",
+    guide: "So sánh cùng tiêu chí: mức tập trung, phản hồi và tính linh hoạt.",
+    phrases: ["Both settings could work for…", "In contrast…", "For an exam, I would…"],
+    sample:
+      "Both pictures show places where people can learn, but the first is set up for quiet work, while the second encourages discussion. Studying alone makes it easier to set your own pace; a group can help you spot gaps in your understanding. For an exam I would combine them: learn the material on my own, then meet friends to test each other.",
+  },
+  {
+    title: "Part 4 · Access to study spaces",
+    limit: "1 phút chuẩn bị · 2 phút nói",
+    prompt:
+      "1. Describe a time when a shared place helped you learn.\n2. What difficulties can people face when looking for a place to study?\n3. What should a city do to make study areas more accessible?",
+    guide:
+      "Lập dàn ý cho cả ba câu trong thời gian chuẩn bị. Nói liền mạch: trải nghiệm → vấn đề → đề xuất có lý do.",
+    phrases: [
+      "What made a difference was…",
+      "Access is not only a question of…",
+      "One priority should be…",
+    ],
+    sample:
+      "When I was preparing for a presentation, a shared study room helped me practise aloud without disturbing the rest of the library. Access is not only a question of how many seats a city provides. Places may close before people finish work, or the journey may be too expensive. One priority should be to keep a few well-connected branches open later. The city should then check which groups benefit, rather than simply counting bookings.",
+  },
+];

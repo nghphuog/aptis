@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" role="img" aria-label="Three learners discussing notes around a library table">
+  <defs>
+    <pattern id="paper" patternUnits="userSpaceOnUse" width="7" height="7"><path d="M1 2h1m2 3h2M0 6h1" stroke="#635f48" stroke-opacity=".16" stroke-width=".65"/></pattern>
+  </defs>
+  <path fill="#e8d9b7" d="M0 0h600v400H0z"/>
+  <path fill="#bbccad" d="M0 320h600v80H0z"/>
+  <rect x="42" y="40" width="179" height="237" rx="6" fill="#6b7755"/>
+  <path fill="#b5b495" d="M53 52h157v212H53z"/>
+  <path fill="#728161" d="M48 117h167v9H48zm0 72h167v9H48z"/>
+  <path fill="#b57159" d="M64 64h15v53H64zm52 14h15v39h-15zm51 72h12v39h-12zm-82 63h17v51H85z"/>
+  <path fill="#45654f" d="M81 72h18v45H81zm19 61h13v56h-13zm86 84h13v47h-13z"/>
+  <path fill="#e0c484" d="M136 68h16v49h-16zm17 16h21v33h-21zM70 147h13v42H70zm50 70h22v47h-22z"/>
+  <path fill="#899b77" d="M180 53h17v64h-17zM86 138h11v51H86zm64 81h18v45h-18z"/>
+  <path d="M387 157V85c0-44 36-54 71-54s71 10 71 54v72Z" fill="#f4e6bd" stroke="#a18460" stroke-width="6"/>
+  <path d="M458 33v125m-70-56h139" stroke="#a18460" stroke-width="4"/>
+  <circle cx="497" cy="71" r="14" fill="#e6b66a"/>
+  <path d="M389 133q39-35 68 5 37-25 70-20v37H389Z" fill="#9baf8c"/>
+  <path d="M135 303q12-71 62-71 47 0 61 67Z" fill="#ac694c"/>
+  <path d="M253 294q14-85 63-83 49 2 62 86Z" fill="#718b68"/>
+  <path d="M377 298q10-73 55-70 56 3 75 70Z" fill="#526f67"/>
+  <path d="M176 193q-3-25 23-26 33 0 32 36-2 33-24 37-30-3-31-47Z" fill="#d59d79"/>
+  <path d="M175 208q-12-30 6-45 23-20 51 2 10 10 2 30c-5-12-16-15-28-15-5 15-13 19-31 28Z" fill="#394238"/>
+  <path d="M287 176q1-30 29-30 30 2 30 30-3 39-29 42-25-4-30-42Z" fill="#a67756"/>
+  <path d="M283 183q-9-26 11-42 20-13 44-1 13 8 12 35-16-1-27-22-13 21-40 30Z" fill="#363f34"/>
+  <path d="M406 193q2-28 28-30 29-1 34 29-1 37-30 42-25-3-32-41Z" fill="#d3a584"/>
+  <path d="M406 207q-13-22-1-42 16-20 43-12 23 9 22 42-18-4-24-26-12 13-36 19Z" fill="#73543c"/>
+  <path d="m203 251 51 39 45 2m148-49-54 40-44 7m-36-54-12 17 35 23" stroke-linecap="round" stroke-linejoin="round" stroke="#c18e69" stroke-width="15" fill="none"/>
+  <ellipse cx="307" cy="326" rx="208" ry="48" fill="#a67350"/>
+  <ellipse cx="307" cy="316" rx="208" ry="42" fill="#c89263"/>
+  <path d="m244 298 55-12 21 22 51-1-26 28-51 4Z" fill="#eee1bc" stroke="#aa8056" stroke-width="2"/>
+  <path d="m298 288-6 50m-33-34 26-7m-23 14 25-7m26 12 40-4m-46 15 38-4" stroke="#8f8771" stroke-width="2"/>
+  <path d="m351 294 33-17" stroke="#345847" stroke-linecap="round" stroke-width="5"/>
+  <path d="M484 270h30v22a7 7 0 0 1-7 7h-16a7 7 0 0 1-7-7Z" fill="#587f69"/>
+  <path d="M514 275q19-1 10 13l-10 3" fill="none" stroke="#587f69" stroke-width="4"/>
+  <path d="M0 0h600v400H0z" fill="url(#paper)"/>
+</svg>

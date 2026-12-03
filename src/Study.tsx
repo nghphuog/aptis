@@ -1,0 +1,1385 @@
+import {
+  ArrowLeft,
+  ArrowRight,
+  AudioLines,
+  BookOpen,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  CircleHelp,
+  Clock3,
+  Leaf,
+  Maximize2,
+  Mic,
+  Minimize2,
+  Sparkles,
+  Square,
+  Timer,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lessons,
+  levels,
+  objectiveSkills,
+  skills,
+  type Level,
+  type OpenTask,
+  type Question,
+  type Skill,
+} from "./content";
+import {
+  audioBank,
+  practiceQuestions,
+  practiceTasks,
+  speakingBank,
+  writingBank,
+} from "./assessment-bank";
+import {
+  assessmentQuestions,
+  descriptors,
+  rubrics,
+  summarizeObjective,
+  type Answer,
+  type Diagnostic,
+  type ProductiveResult,
+} from "./assessment";
+import AssessmentReport, { AssessmentSources } from "./AssessmentReport";
+import { TheoryLink } from "./Knowledge";
+import { dailyTheory, questionTheory, strategies, tagQuestion, tagTask } from "./knowledge-data";
+import {
+  article,
+  coreMock,
+  exampleMinutes,
+  listeningMock,
+  mockSpeaking,
+  mockWriting,
+  readingMock,
+} from "./exam-bank";
+import type { Attempt } from "./storage";
+import { firstUnanswered, headingOwner, isHeadingMatch } from "./heading-match";
+import SpeakingTimer from "./SpeakingTimer";
+import { deskImage } from "./ui";
+
+export type Activity =
+  | { type: "daily"; day: number }
+  | { type: "placement" }
+  | { type: Skill; level: Level; format?: "mock" };
+export type Result = Pick<
+  Attempt,
+  | "title"
+  | "score"
+  | "total"
+  | "answers"
+  | "text"
+  | "checklist"
+  | "audio"
+  | "diagnostic"
+  | "taskMeta"
+>;
+
+function AnswerSummary({ answers }: { answers: Answer[] }) {
+  return (
+    <div className="answer-summary">
+      {answers.map(({ question, selected }, i) => (
+        <details className="answer-detail" key={question.prompt}>
+          <summary>
+            <span className={selected === question.correct ? "answer-good" : "answer-bad"}>
+              {selected === question.correct ? <Check size={17} /> : <X size={17} />}
+            </span>
+            <span>
+              {i + 1}. {question.prompt}
+            </span>
+            <ChevronRight className="detail-chevron" size={16} />
+          </summary>
+          <div className="answer-detail-content">
+            {question.source && (
+              <div className="reading-text" lang="en">
+                {question.source}
+              </div>
+            )}
+            {question.audioId && <Transcript id={question.audioId} />}
+            <p>
+              Bạn chọn: <strong>{question.choices[selected]}</strong>
+            </p>
+            <p>
+              Đáp án: <strong>{question.choices[question.correct]}</strong>
+            </p>
+            <p>{question.explanation}</p>
+            <TheoryLink id={questionTheory(question)} />
+          </div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
+function Quiz({
+  questions,
+  onSubmit,
+  finishLabel = "Nộp bài",
+  listen = false,
+  showParts = false,
+}: {
+  questions: Question[];
+  onSubmit: (answers: Answer[]) => void;
+  finishLabel?: string;
+  listen?: boolean;
+  showParts?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const [choices, setChoices] = useState<Record<number, number>>({});
+  const [sequences, setSequences] = useState<Record<number, number[]>>({});
+  const question = questions[index];
+  const last = index === questions.length - 1;
+  const picked = choices[index];
+  const headingMatch = showParts && isHeadingMatch(question);
+  const headingStart = headingMatch ? questions.findIndex(isHeadingMatch) : -1;
+  const missing = last ? firstUnanswered(questions, choices) : -1;
+  const sequence = sequences[index] ?? [];
+  function arrange(next: number[]) {
+    setSequences({ ...sequences, [index]: next });
+    setChoices({
+      ...choices,
+      [index]: question.choices.indexOf(next.map((item) => "ABC"[item]).join(" → ")),
+    });
+  }
+  return (
+    <div className="quiz">
+      <div className="between quiz-meta">
+        <span className="eyebrow">
+          CÂU {index + 1} / {questions.length}
+        </span>
+        <span className="metadata">
+          {(showParts && question.meta?.aptisPart) || question.kind || "Chọn một đáp án"}
+        </span>
+      </div>
+      <div className="meter">
+        <div style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
+      </div>
+      {listen && question.audioId && (
+        <ListeningPlayer key={question.audioId} id={question.audioId} />
+      )}
+      {headingMatch && (
+        <details className="transcript mock-reading">
+          <summary>
+            <BookOpen size={17} /> Đọc toàn văn · How should we measure a library?
+          </summary>
+          {article.map((text, index) => (
+            <p key={text} lang="en">
+              <strong>{index + 1}. </strong>
+              {text}
+            </p>
+          ))}
+        </details>
+      )}
+      {question.source && !question.order && (
+        <div className="reading-text" lang="en">
+          {question.source}
+        </div>
+      )}
+      <h2 lang="en" className="question-title" aria-live="polite">
+        {question.prompt}
+      </h2>
+      {headingMatch && (
+        <div className="heading-match-tools">
+          <p className="metadata">
+            Mỗi tiêu đề chỉ dùng cho một đoạn. Bạn có thể chuyển đoạn và quay lại đổi lựa chọn trước
+            khi nộp.
+          </p>
+          <div className="chips" aria-label="Chuyển đoạn trong Reading Part 4">
+            {questions.map(
+              (item, position) =>
+                isHeadingMatch(item) && (
+                  <button
+                    key={item.prompt}
+                    type="button"
+                    className={position === index ? "chip-active" : ""}
+                    aria-current={position === index ? "step" : undefined}
+                    aria-label={`Đoạn ${position - headingStart + 1}${choices[position] !== undefined ? ", đã chọn tiêu đề" : ", chưa chọn tiêu đề"}`}
+                    onClick={() => setIndex(position)}
+                  >
+                    {position - headingStart + 1}
+                    {choices[position] !== undefined && <Check size={12} aria-hidden="true" />}
+                  </button>
+                ),
+            )}
+          </div>
+        </div>
+      )}
+      {question.order ? (
+        <div className="order-question">
+          <p>Chọn các câu theo thứ tự. Bấm vào câu đã chọn để bỏ khỏi đoạn.</p>
+          <div className="choices order-chosen" role="group" aria-label="Đoạn văn của bạn">
+            {sequence.length ? (
+              sequence.map((item, position) => (
+                <button
+                  className="choice choice-selected"
+                  key={item}
+                  onClick={() => arrange(sequence.filter((index) => index !== item))}
+                  aria-label={`Bỏ câu ${"ABC"[item]} ở vị trí ${position + 1}`}
+                >
+                  <span className="choice-letter">{position + 1}</span>
+                  <span lang="en">{question.order![item]}</span>
+                  <X className="choice-check" size={16} />
+                </button>
+              ))
+            ) : (
+              <span className="metadata">Các câu đã chọn sẽ xuất hiện ở đây.</span>
+            )}
+          </div>
+          <div className="choices" role="group" aria-label="Các câu chưa sắp xếp">
+            {question.order.map((line, item) => (
+              <button
+                className="choice"
+                key={line}
+                disabled={sequence.includes(item)}
+                onClick={() => arrange([...sequence, item])}
+              >
+                <span className="choice-letter">{"ABC"[item]}</span>
+                <span lang="en">{line}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="choices" role="group" aria-label="Đáp án">
+          {question.choices.map((choice, i) => {
+            const owner = headingMatch ? headingOwner(questions, choices, i, index) : -1;
+            return (
+              <button
+                key={choice}
+                type="button"
+                className={`choice ${picked === i ? "choice-selected" : ""}`}
+                aria-pressed={picked === i}
+                disabled={owner !== -1}
+                onClick={() => setChoices({ ...choices, [index]: i })}
+              >
+                <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+                <span lang="en">{choice}</span>
+                {owner !== -1 && (
+                  <small className="heading-used">Đoạn {owner - headingStart + 1}</small>
+                )}
+                {picked === i && <Check size={17} className="choice-check" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {headingMatch && picked !== undefined && (
+        <button
+          type="button"
+          className="text-button heading-clear"
+          onClick={() => {
+            const next = { ...choices };
+            delete next[index];
+            setChoices(next);
+          }}
+        >
+          Bỏ chọn tiêu đề đoạn này
+        </button>
+      )}
+      <div className="between quiz-actions">
+        <button
+          className="button button-quiet"
+          disabled={index === 0}
+          onClick={() => setIndex(index - 1)}
+        >
+          <ArrowLeft size={16} /> Câu trước
+        </button>
+        <button
+          className="button button-primary"
+          disabled={!headingMatch && (picked === undefined || picked < 0)}
+          onClick={() =>
+            last
+              ? missing === -1
+                ? onSubmit(questions.map((item, i) => ({ question: item, selected: choices[i] })))
+                : setIndex(missing)
+              : setIndex(index + 1)
+          }
+        >
+          {last ? (missing === -1 ? finishLabel : "Đến câu chưa trả lời") : "Tiếp theo"}{" "}
+          <ArrowRight size={17} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const scoreOf = (answers: Answer[]) =>
+  answers.filter(({ question, selected }) => question.correct === selected).length;
+
+function ResultPanel({
+  label,
+  subtitle,
+  answers,
+  children,
+}: {
+  label: string;
+  subtitle: string;
+  answers: Answer[];
+  children?: ReactNode;
+}) {
+  return (
+    <div className="result">
+      <div className="result-banner">
+        <CircleCheck size={29} />
+        <span className="eyebrow">MỘT BƯỚC TIẾN MỚI</span>
+        <h2>{label}</h2>
+        <p>{subtitle}</p>
+      </div>
+      {children}
+      <h3>Xem giải thích</h3>
+      <AnswerSummary answers={answers} />
+    </div>
+  );
+}
+
+function Daily({
+  day,
+  target,
+  onSave,
+  onBreak,
+  onExit,
+}: {
+  day: number;
+  target: Level;
+  onSave: (result: Result) => void;
+  onBreak: () => void;
+  onExit: () => void;
+}) {
+  const [step, setStep] = useState(0);
+  const [thought, setThought] = useState("");
+  const [answers, setAnswers] = useState<Answer[]>([]);
+  const lesson = lessons[day];
+  const stages = ["Khởi động", "Kiến thức", "Thực hành", "Tổng kết"];
+  const challenge =
+    target === "B1"
+      ? `Dùng “${lesson.words[0][0]}” để viết một câu về bản thân.`
+      : target === "B2"
+        ? `Dùng “${lesson.words[1][0]}” trong hai câu giải thích quan điểm của bạn về chủ đề hôm nay.`
+        : `Dùng “${lesson.words[2][0]}” trong một đoạn ngắn trình bày hai góc nhìn và nêu điều kiện khiến bạn thay đổi quan điểm.`;
+  return (
+    <div>
+      <ol className="steps" aria-label="Các bước trong bài học">
+        {stages.map((stage, i) => (
+          <li
+            key={stage}
+            aria-current={i === step ? "step" : undefined}
+            className={i <= step ? "step-active" : ""}
+          >
+            <span>{i < step ? <Check size={13} /> : i + 1}</span>
+            {stage}
+          </li>
+        ))}
+      </ol>
+      {step === 0 && (
+        <div className="activity-card warmup">
+          <span className="eyebrow">
+            <Sparkles size={14} /> KHỞI ĐỘNG · 3 PHÚT
+          </span>
+          <h2 lang="en">{lesson.warmup}</h2>
+          <p>
+            Thử nghĩ về câu trả lời bằng tiếng Anh. Bạn có thể ghi vài ý nhỏ, hoặc chỉ cần nghĩ
+            trong đầu.
+          </p>
+          <textarea
+            aria-label="Ghi chú khởi động"
+            placeholder="A few thoughts…"
+            rows={4}
+            value={thought}
+            onChange={(e) => setThought(e.target.value)}
+          />
+          <div className="end">
+            <button className="button button-primary" onClick={() => setStep(1)}>
+              Vào bài học <ArrowRight size={17} />
+            </button>
+          </div>
+        </div>
+      )}
+      {step === 1 && (
+        <div className="activity-card">
+          <span className="eyebrow">
+            <BookOpen size={14} /> KIẾN THỨC · 7 PHÚT
+          </span>
+          <h2>Từ vựng trọng tâm</h2>
+          <div className="vocab-list">
+            {lesson.words.map(([word, meaning, example]) => (
+              <div key={word}>
+                <strong lang="en">{word}</strong>
+                <span>{meaning}</span>
+                <p lang="en">{example}</p>
+              </div>
+            ))}
+          </div>
+          <div className="grammar-note">
+            <h3 lang="en">{lesson.point}</h3>
+            <p>{lesson.rule}</p>
+            <p lang="en">
+              <em>{lesson.example}</em>
+            </p>
+          </div>
+          <TheoryLink id={dailyTheory[day]} />
+          <p className="daily-challenge">
+            <strong>Thử thêm · {target}</strong> {challenge}
+          </p>
+          <div className="between quiz-actions">
+            <button className="button button-quiet" onClick={() => setStep(0)}>
+              <ArrowLeft size={16} /> Quay lại
+            </button>
+            <button className="button button-primary" onClick={() => setStep(2)}>
+              Thực hành <ArrowRight size={17} />
+            </button>
+          </div>
+        </div>
+      )}
+      {step === 2 && (
+        <div className="activity-card">
+          <Quiz
+            questions={lesson.questions.map((question, index) =>
+              tagQuestion(
+                question,
+                "grammar",
+                target,
+                `daily-${day + 1}-${index + 1}`,
+                lesson.subject,
+              ),
+            )}
+            finishLabel="Xem tổng kết"
+            onSubmit={(items) => {
+              setAnswers(items);
+              setStep(3);
+              onSave({
+                title: lesson.title,
+                answers: items,
+                score: scoreOf(items),
+                total: items.length,
+                text: thought || undefined,
+              });
+            }}
+          />
+        </div>
+      )}
+      {step === 3 && (
+        <div className="activity-card">
+          <ResultPanel
+            label="Xong một bài rồi!"
+            subtitle={`Bạn trả lời đúng ${scoreOf(answers)}/${answers.length} câu. Tiến độ bài học đã được ghi nhận.`}
+            answers={answers}
+          />
+          <div className="between quiz-actions">
+            <button className="button button-secondary" onClick={onBreak}>
+              <Leaf size={17} /> Nghỉ một chút
+            </button>
+            <button className="button button-primary" onClick={onExit}>
+              Về Hôm nay <ArrowRight size={17} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function ListeningPlayer({ id }: { id: string }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [speed, setSpeed] = useState(1);
+  useEffect(() => {
+    if (audio.current) audio.current.playbackRate = speed;
+  }, [speed]);
+  if (!Object.prototype.hasOwnProperty.call(audioBank, id)) return null;
+  return (
+    <div className="listening-player">
+      <div className="between">
+        <strong>
+          <AudioLines size={18} /> Đoạn nghe <span className="metadata">· Giọng tổng hợp</span>
+        </strong>
+        <div className="chips speed-chips" aria-label="Tốc độ nghe">
+          {[0.85, 1, 1.15].map((rate) => (
+            <button
+              type="button"
+              key={rate}
+              className={rate === speed ? "chip-active" : ""}
+              aria-pressed={rate === speed}
+              onClick={() => setSpeed(rate)}
+            >
+              {rate === 1 ? "1.0" : rate}×
+            </button>
+          ))}
+        </div>
+      </div>
+      <audio
+        ref={audio}
+        controls
+        preload="metadata"
+        src={`${import.meta.env.BASE_URL}audio/${id}.mp3`}
+      >
+        Trình duyệt không hỗ trợ phát âm thanh.
+      </audio>
+    </div>
+  );
+}
+
+function Transcript({ id }: { id: string }) {
+  if (!Object.prototype.hasOwnProperty.call(audioBank, id)) return null;
+  const item = audioBank[id];
+  if (!item) return null;
+  const { transcript, keywords } = item;
+  const parts = transcript.split(new RegExp(`(${keywords.join("|")})`, "gi"));
+  return (
+    <details className="transcript">
+      <summary>
+        <Volume2 size={17} /> Xem lời thoại và từ khóa
+      </summary>
+      <p lang="en">
+        {parts.map((part, i) =>
+          keywords.includes(part.toLowerCase()) ? <mark key={i}>{part}</mark> : part,
+        )}
+      </p>
+    </details>
+  );
+}
+
+function ClosedExercise({
+  activity,
+  onSave,
+  onExit,
+  nextLabel,
+  mock = false,
+}: {
+  activity: { type: "grammar" | "reading" | "listening"; level: Level };
+  onSave: (result: Result) => void;
+  onExit: () => void;
+  nextLabel: string;
+  mock?: boolean;
+}) {
+  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [questions] = useState(() =>
+    !mock
+      ? practiceQuestions(activity.type, activity.level)
+      : activity.type === "grammar"
+        ? coreMock(activity.level)
+        : activity.type === "reading"
+          ? readingMock()
+          : listeningMock(activity.level),
+  );
+  const score = scoreOf(answers);
+  return (
+    <div className="activity-card">
+      {!answers.length ? (
+        <Quiz
+          questions={questions}
+          listen={activity.type === "listening"}
+          showParts={mock}
+          onSubmit={(items) => {
+            setAnswers(items);
+            onSave({
+              title: skills.find((skill) => skill.id === activity.type)!.name,
+              score: scoreOf(items),
+              total: items.length,
+              answers: items,
+            });
+          }}
+        />
+      ) : (
+        <>
+          <ResultPanel
+            label={`${score} / ${answers.length} câu đúng`}
+            subtitle="Xem lại phần giải thích bên dưới. Các câu sai đã được thêm vào sổ ôn tập."
+            answers={answers}
+          />
+          <div className="end quiz-actions">
+            <button className="button button-primary" onClick={onExit}>
+              {nextLabel} <ArrowRight size={17} />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function AudioPlayback({ blob }: { blob: Blob }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return url ? <audio controls src={url} /> : null;
+}
+
+function Recorder({
+  audio,
+  onAudio,
+  onBusy,
+}: {
+  audio?: Blob;
+  onAudio: (audio: Blob) => void;
+  onBusy: (busy: boolean) => void;
+}) {
+  const current = useRef<MediaRecorder | undefined>(undefined);
+  const stream = useRef<MediaStream | undefined>(undefined);
+  const alive = useRef(true);
+  const [status, setStatus] = useState<"idle" | "pending" | "recording" | "processing">("idle");
+  const [error, setError] = useState("");
+  useEffect(() => onBusy(status !== "idle"), [status, onBusy]);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      if (current.current?.state === "recording") current.current.stop();
+      stream.current?.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+  async function start() {
+    try {
+      setError("");
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined")
+        throw new Error();
+      setStatus("pending");
+      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!alive.current) {
+        media.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream.current = media;
+      const recorder = new MediaRecorder(media);
+      current.current = recorder;
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        media.getTracks().forEach((track) => track.stop());
+        if (alive.current) {
+          if (chunks.length)
+            onAudio(
+              new Blob(chunks, { type: recorder.mimeType || chunks[0].type || "audio/webm" }),
+            );
+          else setError("Không thu được âm thanh. Hãy thử lại.");
+          setStatus("idle");
+        }
+      };
+      recorder.onerror = () => {
+        media.getTracks().forEach((track) => track.stop());
+        if (alive.current) {
+          setStatus("idle");
+          setError("Phiên ghi âm gặp lỗi. Hãy thử lại.");
+        }
+      };
+      recorder.start();
+      setStatus("recording");
+    } catch {
+      if (!alive.current) return;
+      stream.current?.getTracks().forEach((track) => track.stop());
+      setStatus("idle");
+      setError(
+        "Không thể mở micrô. Hãy kiểm tra quyền truy cập trong trình duyệt hoặc dùng ghi chú bên dưới.",
+      );
+    }
+  }
+  return (
+    <div className="recorder">
+      <div className="between">
+        <strong>
+          <Mic size={19} /> Bản ghi của bạn
+        </strong>
+        {status === "recording" ? (
+          <button
+            className="button button-secondary"
+            onClick={() => {
+              setStatus("processing");
+              current.current?.stop();
+            }}
+          >
+            <Square size={15} /> Dừng ghi
+          </button>
+        ) : (
+          <button className="button button-secondary" disabled={status !== "idle"} onClick={start}>
+            <Mic size={16} />{" "}
+            {status === "pending"
+              ? "Đang xin quyền…"
+              : status === "processing"
+                ? "Đang xử lý…"
+                : audio
+                  ? "Ghi lại"
+                  : "Bắt đầu ghi âm"}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="error-text">
+          {error}
+        </p>
+      )}
+      {status === "recording" && (
+        <p className="recording-status">
+          <span /> Đang ghi âm…
+        </p>
+      )}
+      {status === "idle" && audio && <AudioPlayback blob={audio} />}
+      <p className="metadata">Âm thanh chỉ được lưu trên thiết bị này khi bạn lưu bài.</p>
+    </div>
+  );
+}
+
+function OpenExercise({
+  type,
+  level,
+  onSave,
+  onContinue,
+  nextLabel,
+  diagnosticTask,
+  onSkip,
+  mock = false,
+}: {
+  type: "writing" | "speaking";
+  level: Level;
+  onSave: (result: Result) => void;
+  onContinue?: () => void;
+  nextLabel: string;
+  diagnosticTask?: OpenTask;
+  onSkip?: () => void;
+  mock?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const [text, setText] = useState("");
+  const [responses, setResponses] = useState<string[]>([]);
+  const [audio, setAudio] = useState<Blob>();
+  const [checked, setChecked] = useState<string[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  const [audioBusy, setAudioBusy] = useState(false);
+  const tasks = mock
+    ? type === "writing"
+      ? mockWriting
+      : mockSpeaking
+    : diagnosticTask
+      ? [diagnosticTask]
+      : practiceTasks(type, level);
+  const current = tasks[index];
+  const taskLevel =
+    index === 3
+      ? type === "writing"
+        ? "B2"
+        : "C1"
+      : type === "speaking" && index === 2
+        ? "B2"
+        : "B1";
+  const task = mock
+    ? tagTask(
+        current,
+        type,
+        taskLevel,
+        `mock-${type}-${index + 1}`,
+        `${type === "writing" ? "Writing" : "Speaking"} · Part ${index + 1}`,
+      )
+    : current;
+  const count = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const canSave = task.fields
+    ? task.fields.every((_, i) => !!responses[i]?.trim())
+    : !!text.trim() || !!audio;
+  const responseText = task.fields
+    ? task.fields.map((field, i) => `${field.prompt}\n${responses[i] ?? ""}`).join("\n\n")
+    : text;
+  const hasNextPart = mock && index < tasks.length - 1;
+  const changeTask = (next: number) => {
+    if (
+      !submitted &&
+      canSave &&
+      !window.confirm("Bản nháp chưa lưu sẽ không được giữ khi đổi đề. Tiếp tục?")
+    )
+      return;
+    setIndex(next);
+    setText("");
+    setResponses([]);
+    setAudio(undefined);
+    setChecked([]);
+    setSubmitted(false);
+    setAudioBusy(false);
+  };
+  return (
+    <div className="activity-card open-exercise">
+      {mock && (
+        <span className="eyebrow">
+          PHẦN {index + 1}/{tasks.length}
+        </span>
+      )}
+      {!mock && tasks.length > 1 && (
+        <div className="chips">
+          {tasks.map((item, i) => (
+            <button
+              key={item.title}
+              type="button"
+              disabled={audioBusy}
+              aria-pressed={index === i}
+              className={index === i ? "chip-active" : ""}
+              onClick={() => {
+                if (index !== i) changeTask(i);
+              }}
+            >
+              Task {i + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="between task-title">
+        <h2 lang="en">{task.title}</h2>
+        <span className="tag">
+          <Clock3 size={15} /> {task.limit}
+        </span>
+      </div>
+      {task.images && (
+        <div className={`speaking-pictures ${task.images.length === 1 ? "picture-single" : ""}`}>
+          {task.images.map((image, i) => (
+            <figure key={image.path}>
+              <img src={`${import.meta.env.BASE_URL}${image.path}`} alt={image.alt} />
+              <figcaption>Hình {String.fromCharCode(65 + i)}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+      {!task.images && task.title === "Describe the picture" && (
+        <img
+          className="speaking-image"
+          src={deskImage}
+          alt="Bàn gỗ có sách mở và tách xanh bên cửa sổ nhìn ra đồi."
+        />
+      )}
+      <p lang="en" className="task-prompt">
+        {task.prompt}
+      </p>
+      {!diagnosticTask && (
+        <TheoryLink
+          id={task.meta?.linkedTheoryId ?? strategies[type]}
+          label="Mở cẩm nang làm bài"
+        />
+      )}
+      {mock && type === "speaking" && !submitted && <SpeakingTimer key={index} part={index} />}
+      {diagnosticTask && (
+        <p className="assessment-note">
+          <strong>Tham chiếu {level}:</strong> {descriptors[type][level]}
+        </p>
+      )}
+      {!diagnosticTask && (
+        <details className="transcript">
+          <summary>
+            <Sparkles size={17} /> Dàn ý và cụm từ gợi ý
+          </summary>
+          <p>{task.guide}</p>
+          <ul lang="en">
+            {task.phrases.map((phrase) => (
+              <li key={phrase}>{phrase}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {type === "speaking" && !submitted && (
+        <>
+          <Recorder key={task.title} audio={audio} onAudio={setAudio} onBusy={setAudioBusy} />
+          {diagnosticTask && !audio && (
+            <p className="metadata">
+              Nếu chỉ viết ghi chú, báo cáo sẽ ghi «Chưa có bản nói», không ghi nhận tự đánh giá
+              phát âm.
+            </p>
+          )}
+        </>
+      )}
+      {type === "speaking" && submitted && audio && <AudioPlayback blob={audio} />}
+      {task.fields ? (
+        <div className="writing-fields">
+          {task.fields.map((field, i) => {
+            const value = responses[i] ?? "";
+            const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+            return (
+              <div key={field.prompt}>
+                <label className="field-label" htmlFor={`response-${i}`} lang="en">
+                  {field.prompt}
+                </label>
+                <textarea
+                  id={`response-${i}`}
+                  readOnly={submitted}
+                  rows={field.max <= 5 ? 2 : field.max > 80 ? 6 : 3}
+                  aria-describedby={`count-${i}`}
+                  placeholder="Write in English…"
+                  value={value}
+                  onChange={(event) =>
+                    setResponses(
+                      tasks[index].fields!.map((_, row) =>
+                        row === i ? event.target.value : (responses[row] ?? ""),
+                      ),
+                    )
+                  }
+                />
+                <span
+                  id={`count-${i}`}
+                  className={`metadata word-count${words && (words < field.min || words > field.max) ? " writing-warning" : ""}`}
+                >
+                  {words} từ · gợi ý {field.min}–{field.max} từ
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          <label className="field-label" htmlFor="response">
+            {type === "writing" ? "Bài viết của bạn" : "Ghi chú câu trả lời (tùy chọn)"}
+          </label>
+          <textarea
+            id="response"
+            readOnly={submitted}
+            rows={type === "writing" ? 7 : 4}
+            placeholder="Write in English…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <span className="metadata word-count">{count} từ</span>
+        </>
+      )}
+      <fieldset className="rubric">
+        <legend>Tự đánh giá · chỉ đánh dấu tiêu chí bạn đã kiểm tra</legend>
+        {rubrics[type].map(([key, label]) => (
+          <label key={key}>
+            <input
+              type="checkbox"
+              disabled={submitted}
+              checked={checked.includes(key)}
+              onChange={(event) =>
+                setChecked(
+                  event.target.checked ? [...checked, key] : checked.filter((item) => item !== key),
+                )
+              }
+            />
+            <span>
+              <strong>{key}</strong>
+              <small>{label}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {submitted ? (
+        <>
+          <div className="success-note">
+            <Check size={18} />{" "}
+            {diagnosticTask
+              ? "Đã ghi nhận phần này. Báo cáo sẽ được lưu khi hoàn thành bài."
+              : "Đã lưu bài và checklist tự đánh giá trên thiết bị."}
+          </div>
+          <details open className="transcript">
+            <summary>
+              <BookOpen size={16} /> Bài mẫu đối chiếu
+            </summary>
+            <p lang="en">{task.sample}</p>
+          </details>
+          {(onContinue || mock) && (
+            <div className="end">
+              <button
+                className="button button-primary"
+                onClick={() => {
+                  if (hasNextPart) {
+                    changeTask(index + 1);
+                    window.scrollTo(0, 0);
+                  } else onContinue?.();
+                }}
+              >
+                {hasNextPart ? "Sang phần tiếp theo" : nextLabel} <ArrowRight size={17} />
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="end">
+          {onSkip && (
+            <button
+              className="button button-quiet"
+              disabled={audioBusy}
+              onClick={() => {
+                if (
+                  !canSave ||
+                  window.confirm("Bỏ qua phần này và không lưu câu trả lời hiện tại?")
+                )
+                  onSkip();
+              }}
+            >
+              Bỏ qua phần này
+            </button>
+          )}
+          <button
+            className="button button-primary"
+            disabled={!canSave || audioBusy}
+            onClick={() => {
+              onSave({
+                title: task.title,
+                text: responseText || undefined,
+                checklist: checked,
+                audio,
+                taskMeta: task.meta,
+              });
+              setSubmitted(true);
+            }}
+          >
+            {diagnosticTask ? "Ghi nhận và xem mẫu" : "Lưu bài và xem mẫu"} <ArrowRight size={17} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DiagnosticExercise({
+  target,
+  onSave,
+  onReport,
+}: {
+  target: Level;
+  onSave: (result: Result) => void;
+  onReport: () => void;
+}) {
+  const [level, setLevel] = useState(target);
+  const [variant, setVariant] = useState<"quick" | "full">("quick");
+  const [selfLevels, setSelfLevels] = useState<Partial<Record<"writing" | "speaking", Level>>>({});
+  const [stage, setStage] = useState(-1);
+  const [objective, setObjective] = useState<Diagnostic["objective"]>([]);
+  const [answers, setAnswers] = useState<Answer[]>([]);
+  const [productive, setProductive] = useState<ProductiveResult[]>([]);
+  const [audio, setAudio] = useState<Blob>();
+  const [report, setReport] = useState<Diagnostic>();
+  const steps = ["Ngữ pháp & Từ vựng", "Đọc", "Nghe", "Viết", "Nói"];
+  const objectiveSkill = objectiveSkills[stage];
+  const mode = stage === 3 ? "writing" : "speaking";
+  const task = (mode === "writing" ? writingBank : speakingBank)[level];
+  function move(next: number) {
+    setStage(next);
+    window.scrollTo(0, 0);
+  }
+  function recordProductive(result?: Result) {
+    const hasRecording = mode === "speaking" && !!result?.audio;
+    return {
+      skill: mode,
+      level,
+      task: task.title,
+      evidence: result
+        ? mode === "writing"
+          ? "written"
+          : hasRecording
+            ? "recorded"
+            : "notes"
+        : "skipped",
+      checklist: result && (mode === "writing" || hasRecording) ? (result.checklist ?? []) : [],
+      text: result?.text,
+      selfLevel: selfLevels[mode],
+    } satisfies ProductiveResult;
+  }
+  function finish(items: ProductiveResult[], recording = audio) {
+    const diagnostic: Diagnostic = { version: 1, mode: variant, objective, productive: items };
+    setReport(diagnostic);
+    onSave({
+      title: variant === "quick" ? "Chẩn đoán nhanh" : "Chẩn đoán đầy đủ",
+      diagnostic,
+      answers,
+      audio: recording,
+    });
+    window.scrollTo(0, 0);
+  }
+  if (report)
+    return (
+      <div className="activity-card">
+        <AssessmentReport report={report} compact />
+        <details className="transcript">
+          <summary>
+            <BookOpen size={16} /> Xem đáp án và giải thích ({answers.length} câu)
+          </summary>
+          <AnswerSummary answers={answers} />
+        </details>
+        <div className="end">
+          <button className="button button-primary" onClick={onReport}>
+            Xem trong Báo cáo & dữ liệu <ArrowRight size={17} />
+          </button>
+        </div>
+      </div>
+    );
+  if (stage < 0)
+    return (
+      <div className="activity-card assessment-intro">
+        <div className="placement-note">
+          <CircleHelp size={20} />
+          <div>
+            <strong>Bài chẩn đoán thực hành, không phải kỳ thi chính thức.</strong>
+            <p>
+              Chọn bài nhanh hoặc bài đầy đủ. Viết và Nói tự đánh giá, có thể bỏ qua. Kết quả chỉ
+              phản ánh bài mẫu này.
+            </p>
+          </div>
+        </div>
+        <fieldset className="settings-field">
+          <legend>Độ dài bài đánh giá</legend>
+          <div className="settings-options diagnostic-options">
+            <button
+              className={variant === "quick" ? "setting-selected" : ""}
+              aria-pressed={variant === "quick"}
+              onClick={() => setVariant("quick")}
+            >
+              <strong>Đánh giá nhanh</strong>
+              <span>27 câu · khoảng 12–18 phút phần trắc nghiệm</span>
+            </button>
+            <button
+              className={variant === "full" ? "setting-selected" : ""}
+              aria-pressed={variant === "full"}
+              onClick={() => setVariant("full")}
+            >
+              <strong>Đánh giá đầy đủ</strong>
+              <span>54 câu · nhiều bằng chứng hơn theo nhóm</span>
+            </button>
+          </div>
+        </fieldset>
+        <div className="assessment-intro-steps">
+          {steps.map((step, i) => (
+            <div key={step}>
+              <span>{i + 1}</span>
+              <strong>{step}</strong>
+              <small>
+                {i < 3 ? (variant === "quick" ? "9 câu" : "18 câu") : "1 đề · Tự đánh giá"}
+              </small>
+            </div>
+          ))}
+        </div>
+        <fieldset className="settings-field">
+          <legend>Mức đề Viết và Nói</legend>
+          <div className="settings-options">
+            {levels.map((item) => (
+              <button
+                key={item}
+                type="button"
+                aria-pressed={level === item}
+                className={level === item ? "setting-selected" : ""}
+                onClick={() => setLevel(item)}
+              >
+                <strong>{item}</strong>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <details className="transcript">
+          <summary>
+            <BookOpen size={16} /> Tự chọn mô tả Nói/Viết gần nhất (không bắt buộc)
+          </summary>
+          <div className="self-level-grid">
+            {(["writing", "speaking"] as const).map((skill) => (
+              <label key={skill}>
+                <strong>{skill === "writing" ? "Viết" : "Nói"}</strong>
+                <select
+                  value={selfLevels[skill] ?? ""}
+                  onChange={(event) => {
+                    const value = levels.find((item) => item === event.target.value);
+                    setSelfLevels({ ...selfLevels, [skill]: value });
+                  }}
+                >
+                  <option value="">Chưa tự đánh giá</option>
+                  {levels.map((item) => (
+                    <option key={item}>{item}</option>
+                  ))}
+                </select>
+                {selfLevels[skill] && <small>{descriptors[skill][selfLevels[skill]!]}</small>}
+              </label>
+            ))}
+          </div>
+          <p className="metadata">Tự nhận định không ảnh hưởng đến kết quả trắc nghiệm.</p>
+        </details>
+        <AssessmentSources />
+        <div className="between assessment-start">
+          <span className="metadata">Không giới hạn giờ. Báo cáo được lưu khi hoàn thành.</span>
+          <button className="button button-primary" onClick={() => move(0)}>
+            Bắt đầu <ArrowRight size={17} />
+          </button>
+        </div>
+      </div>
+    );
+  return (
+    <>
+      <div className="assessment-stage between">
+        <span className="eyebrow">
+          PHẦN {stage + 1}/{steps.length}
+        </span>
+        <strong>{steps[stage]}</strong>
+      </div>
+      {objectiveSkill ? (
+        <div className="activity-card">
+          <Quiz
+            key={objectiveSkill}
+            questions={assessmentQuestions(objectiveSkill, variant)}
+            listen={objectiveSkill === "listening"}
+            finishLabel="Hoàn thành phần"
+            onSubmit={(items) => {
+              setAnswers([...answers, ...items]);
+              setObjective([...objective, summarizeObjective(objectiveSkill, items, variant)]);
+              move(stage + 1);
+            }}
+          />
+        </div>
+      ) : (
+        <OpenExercise
+          key={mode}
+          type={mode}
+          level={level}
+          diagnosticTask={task}
+          nextLabel={mode === "writing" ? "Sang phần Nói" : "Xem báo cáo"}
+          onSave={(result) => {
+            setProductive([...productive, recordProductive(result)]);
+            if (result.audio) setAudio(result.audio);
+          }}
+          onSkip={() => {
+            const items = [...productive, recordProductive()];
+            if (mode === "writing") {
+              setProductive(items);
+              move(4);
+            } else finish(items);
+          }}
+          onContinue={() => (mode === "writing" ? move(4) : finish(productive))}
+        />
+      )}
+    </>
+  );
+}
+
+function Elapsed({ start }: { start: number }) {
+  const [seconds, setSeconds] = useState(() => Math.floor((Date.now() - start) / 1000));
+  useEffect(() => {
+    const id = window.setInterval(() => setSeconds(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, [start]);
+  return (
+    <span className="tag timer-tag">
+      <Timer size={15} /> {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+    </span>
+  );
+}
+
+export default function Study({
+  activity,
+  target,
+  mockIndex,
+  onContinue,
+  onSave,
+  onExit,
+  onBreak,
+  focus,
+  onFocus,
+  onReport,
+}: {
+  activity: Activity;
+  target: Level;
+  mockIndex?: number;
+  onContinue: () => void;
+  onSave: (result: Result, seconds: number) => void;
+  onExit: () => void;
+  onBreak: () => void;
+  focus: boolean;
+  onFocus: () => void;
+  onReport: () => void;
+}) {
+  const [start] = useState(Date.now);
+  const savedAt = useRef(start);
+  const [showClock, setShowClock] = useState(false);
+  const isDaily = activity.type === "daily";
+  const isPlacement = activity.type === "placement";
+  const mock = "format" in activity && activity.format === "mock";
+  const title = isDaily
+    ? lessons[activity.day].title
+    : isPlacement
+      ? "Đánh giá theo kỹ năng"
+      : skills.find((skill) => skill.id === activity.type)!.name;
+  const context = isDaily
+    ? `NGÀY ${String(activity.day + 1).padStart(2, "0")} · HỌC HẰNG NGÀY`
+    : isPlacement
+      ? "THAM CHIẾU APTIS ESOL & CEFR"
+      : mock
+        ? `MÔ PHỎNG GENERAL · ${exampleMinutes[activity.type]} PHÚT THAM CHIẾU`
+        : mockIndex === undefined
+          ? `LUYỆN SECTION · ${activity.level}`
+          : `LUYỆN TỔNG HỢP · ${activity.level} · PHẦN ${mockIndex + 1}/${skills.length}`;
+  const nextLabel =
+    mockIndex === undefined
+      ? "Về Luyện Section"
+      : mockIndex === skills.length - 1
+        ? "Hoàn thành phiên luyện"
+        : "Kỹ năng tiếp theo";
+  function save(result: Result) {
+    const now = Date.now();
+    onSave(result, Math.max(0, Math.round((now - savedAt.current) / 1000)));
+    savedAt.current = now;
+  }
+  return (
+    <div className="study-page">
+      <div className="between study-tools">
+        <button className="button button-quiet" onClick={onExit}>
+          <ArrowLeft size={17} /> Quay lại
+        </button>
+        <div className="study-tool-actions">
+          {showClock && <Elapsed start={start} />}
+          <button
+            className="icon-button"
+            title={showClock ? "Ẩn thời gian" : "Hiện thời gian"}
+            aria-label={showClock ? "Ẩn thời gian" : "Hiện thời gian"}
+            aria-pressed={showClock}
+            onClick={() => setShowClock(!showClock)}
+          >
+            <Timer size={18} />
+          </button>
+          <button
+            className="icon-button"
+            title={focus ? "Thoát tập trung" : "Chế độ tập trung"}
+            aria-label={focus ? "Thoát tập trung" : "Chế độ tập trung"}
+            aria-pressed={focus}
+            onClick={onFocus}
+          >
+            {focus ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+          </button>
+          <button
+            className="icon-button break-button"
+            title="Nghỉ 60 giây"
+            aria-label="Nghỉ 60 giây"
+            onClick={onBreak}
+          >
+            <Leaf size={18} />
+          </button>
+        </div>
+      </div>
+      <header className="page-heading study-heading">
+        <span className="eyebrow">{context}</span>
+        <h1>{title}</h1>
+        {mock && (
+          <p>
+            {mockIndex !== undefined ? `Mục ${mockIndex + 1}/${skills.length} · ` : ""}Bài mẫu,
+            không tự nộp khi quá thời gian.
+          </p>
+        )}
+      </header>
+      {isDaily ? (
+        <Daily day={activity.day} target={target} onSave={save} onBreak={onBreak} onExit={onExit} />
+      ) : isPlacement ? (
+        <DiagnosticExercise target={target} onSave={save} onReport={onReport} />
+      ) : activity.type === "writing" || activity.type === "speaking" ? (
+        <OpenExercise
+          type={activity.type}
+          level={activity.level}
+          onSave={save}
+          onContinue={mockIndex === undefined ? (mock ? onExit : undefined) : onContinue}
+          nextLabel={nextLabel}
+          mock={mock}
+        />
+      ) : (
+        <ClosedExercise
+          activity={{ type: activity.type, level: activity.level }}
+          onSave={save}
+          onExit={mockIndex === undefined ? onExit : onContinue}
+          nextLabel={nextLabel}
+          mock={mock}
+        />
+      )}
+    </div>
+  );
+}
+
+export { AnswerSummary };

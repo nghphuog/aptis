@@ -1,0 +1,461 @@
+import {
+  ArrowRight,
+  BookMarked,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  Clock3,
+  Database,
+  Download,
+  Flame,
+  Leaf,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { lessons, levels, skills, type Level, type Skill } from "./content";
+import { AnswerSummary, AudioPlayback, ListeningPlayer } from "./Study";
+import AssessmentReport from "./AssessmentReport";
+import SkillInsights from "./SkillInsights";
+import { TheoryLink } from "./Knowledge";
+import { questionTheory } from "./knowledge-data";
+import {
+  dayKey,
+  offsetDay,
+  streak,
+  type Progress as LearningProgress,
+  type ReviewItem,
+} from "./storage";
+import { IconBox, skillIcons } from "./ui";
+
+const reviewIntervals = [1, 3, 7, 14];
+
+function Review({
+  items,
+  onReview,
+}: {
+  items: ReviewItem[];
+  onReview: (item: ReviewItem) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const [reveal, setReveal] = useState<string>();
+  const [position, setPosition] = useState(0);
+  const today = dayKey();
+  const due = items.filter((item) => item.due <= today);
+  const visible = showAll ? items : due;
+  const current = visible[position % (visible.length || 1)];
+  return (
+    <section className="surface progress-panel" id="review">
+      <div className="between panel-top">
+        <div>
+          <span className="eyebrow">
+            <BookMarked size={15} /> ÔN CÁCH QUÃNG
+          </span>
+          <h2>Sổ ôn tập</h2>
+        </div>
+        <span className="tag">{due.length} đến hạn</span>
+      </div>
+      {!items.length ? (
+        <div className="empty-state">
+          <BookMarked size={26} />
+          <strong>Chưa có mục cần ôn</strong>
+          <p>Các câu làm sai sẽ tự động xuất hiện tại đây để bạn luyện lại.</p>
+        </div>
+      ) : (
+        <>
+          <div className="chips">
+            <button
+              className={!showAll ? "chip-active" : ""}
+              aria-pressed={!showAll}
+              onClick={() => {
+                setShowAll(false);
+                setPosition(0);
+                setReveal(undefined);
+              }}
+            >
+              Đến hạn ({due.length})
+            </button>
+            <button
+              className={showAll ? "chip-active" : ""}
+              aria-pressed={showAll}
+              onClick={() => {
+                setShowAll(true);
+                setPosition(0);
+                setReveal(undefined);
+              }}
+            >
+              Tất cả ({items.length})
+            </button>
+          </div>
+          {current ? (
+            <div className="review-card">
+              <div className="between">
+                <span className="metadata">
+                  Mục {(position % visible.length) + 1}/{visible.length}
+                </span>
+                <span className="metadata">Ôn vào {formatDay(current.due)}</span>
+              </div>
+              {current.question.source && (
+                <p lang="en" className="reading-text">
+                  {current.question.source}
+                </p>
+              )}
+              {current.question.audioId && (
+                <ListeningPlayer key={current.question.audioId} id={current.question.audioId} />
+              )}
+              <h3 lang="en">{current.question.prompt}</h3>
+              {reveal === current.key && (
+                <div>
+                  <p>
+                    <strong lang="en">{current.question.choices[current.question.correct]}</strong>
+                    <br />
+                    {current.question.explanation}
+                  </p>
+                  <TheoryLink id={questionTheory(current.question)} />
+                </div>
+              )}
+              <div className="between quiz-actions">
+                <button
+                  className="button button-quiet"
+                  disabled={visible.length < 2}
+                  onClick={() => {
+                    setPosition(position + 1);
+                    setReveal(undefined);
+                  }}
+                >
+                  Mục tiếp <ChevronRight size={16} />
+                </button>
+                {reveal === current.key ? (
+                  <button
+                    className="button button-primary"
+                    onClick={() => {
+                      onReview({
+                        ...current,
+                        step: Math.min(current.step + 1, reviewIntervals.length - 1),
+                        due: offsetDay(
+                          reviewIntervals[Math.min(current.step, reviewIntervals.length - 1)],
+                        ),
+                      });
+                      setReveal(undefined);
+                      if (showAll) setPosition(position + 1);
+                    }}
+                  >
+                    <Check size={16} /> Đã ôn
+                  </button>
+                ) : (
+                  <button
+                    className="button button-secondary"
+                    onClick={() => setReveal(current.key)}
+                  >
+                    Hiện đáp án
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="empty-state">Bạn đã ôn hết các mục đến hạn hôm nay.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function formatDay(date: string) {
+  return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit" }).format(
+    new Date(date.length === 10 ? `${date}T12:00:00` : date),
+  );
+}
+
+export default function Progress({
+  progress,
+  level,
+  onAssessment,
+  onPractice,
+  onLesson,
+  onReview,
+  onRest,
+  onExport,
+  onImport,
+  busy,
+}: {
+  progress: LearningProgress;
+  level: Level;
+  onAssessment: () => void;
+  onPractice: (skill: Skill, level: Level) => void;
+  onLesson: (day: number) => void;
+  onReview: (item: ReviewItem) => void;
+  onRest: () => void;
+  onExport: () => void;
+  onImport: (file: File) => void;
+  busy: boolean;
+}) {
+  const [band, setBand] = useState<Level>(level);
+  const [historySize, setHistorySize] = useState(5);
+  const file = useRef<HTMLInputElement>(null);
+  const lastWeek = Array.from({ length: 7 }, (_, i) => offsetDay(i - 6));
+  const activityByDate = lastWeek.map(
+    (date) => progress.attempts.filter((attempt) => dayKey(new Date(attempt.date)) === date).length,
+  );
+  const maximum = Math.max(3, ...activityByDate);
+  const rested = progress.rests.includes(dayKey());
+  const completed = Object.keys(progress.days).length;
+  const diagnostic = progress.attempts.find((attempt) => attempt.diagnostic);
+  return (
+    <>
+      <header className="page-heading">
+        <span className="eyebrow">
+          <CalendarDays size={15} /> NHỮNG BƯỚC ĐÃ ĐI
+        </span>
+        <h1>Báo cáo & dữ liệu</h1>
+        <p>Theo dõi việc học và quản lý dữ liệu được lưu trên thiết bị này.</p>
+      </header>
+      <div className="metrics-grid progress-metrics">
+        <div className="metric surface">
+          <IconBox tone="amber">
+            <Flame size={21} />
+          </IconBox>
+          <div>
+            <p>Chuỗi ngày học</p>
+            <strong>
+              {streak(progress)} <small>ngày</small>
+            </strong>
+          </div>
+        </div>
+        <div className="metric surface">
+          <IconBox tone="sage">
+            <BookMarked size={21} />
+          </IconBox>
+          <div>
+            <p>Bài học hoàn thành</p>
+            <strong>
+              {completed} <small>/ {lessons.length}</small>
+            </strong>
+          </div>
+        </div>
+        <div className="metric surface">
+          <IconBox tone="lilac">
+            <Leaf size={21} />
+          </IconBox>
+          <div>
+            <p>Khoảng nghỉ & trò chơi</p>
+            <strong>
+              {progress.breaks + progress.games} <small>phiên</small>
+            </strong>
+          </div>
+        </div>
+      </div>
+      <AssessmentReport
+        report={diagnostic?.diagnostic}
+        date={diagnostic && formatDay(diagnostic.date)}
+        onStart={onAssessment}
+      />
+      <SkillInsights
+        progress={progress}
+        target={level}
+        onPractice={onPractice}
+        onLesson={onLesson}
+      />
+      <div className="progress-grid">
+        <section className="surface progress-panel">
+          <div className="panel-top">
+            <span className="eyebrow">
+              <Clock3 size={15} /> 7 NGÀY GẦN NHẤT
+            </span>
+            <h2>Nhịp học trong tuần</h2>
+          </div>
+          <div className="weekly-chart" aria-label="Số phiên học trong 7 ngày gần nhất">
+            {lastWeek.map((date, i) => (
+              <div className="chart-column" key={date}>
+                <span className="metadata">{activityByDate[i]}</span>
+                <div className="chart-track">
+                  <span
+                    className={i === 6 ? "chart-today" : ""}
+                    style={{ height: `${Math.max(4, (activityByDate[i] / maximum) * 100)}%` }}
+                  />
+                </div>
+                <small>{i === 6 ? "Hôm nay" : formatDay(date)}</small>
+              </div>
+            ))}
+          </div>
+          <div className="rest-note">
+            <Leaf size={18} />
+            <p>
+              {rested
+                ? "Hôm nay đã được đánh dấu nghỉ, chuỗi học sẽ được giữ."
+                : "Bạn có thể nghỉ hôm nay mà vẫn giữ chuỗi ngày học."}
+            </p>
+            <button className="text-button" onClick={onRest}>
+              {rested ? "Bỏ ngày nghỉ" : "Đánh dấu nghỉ"}
+            </button>
+          </div>
+        </section>
+        <section className="surface progress-panel">
+          <div className="between panel-top">
+            <div>
+              <span className="eyebrow">LUYỆN THI</span>
+              <h2>Theo kỹ năng</h2>
+            </div>
+            <div className="chips">
+              {levels.map((item) => (
+                <button
+                  className={band === item ? "chip-active" : ""}
+                  key={item}
+                  aria-pressed={band === item}
+                  onClick={() => setBand(item)}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="skill-progress">
+            {skills.map((skill) => {
+              const attempts = progress.attempts.filter(
+                (attempt) => attempt.type === skill.id && attempt.level === band,
+              );
+              const Icon = skillIcons[skill.id];
+              const latest = attempts[0];
+              const percent = latest?.total
+                ? Math.round(((latest.score ?? 0) / latest.total) * 100)
+                : undefined;
+              return (
+                <div key={skill.id} className="skill-progress-row">
+                  <Icon size={17} />
+                  <div>
+                    <div className="between">
+                      <strong>{skill.name}</strong>
+                      <span className="metadata">
+                        {latest
+                          ? percent === undefined
+                            ? `${attempts.length} bài đã lưu`
+                            : `${percent}% · ${attempts.length} lượt`
+                          : "Chưa luyện"}
+                      </span>
+                    </div>
+                    {skill.id !== "writing" && skill.id !== "speaking" && (
+                      <div className="meter">
+                        <div style={{ width: `${percent ?? 0}%` }} />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+        <Review items={progress.review} onReview={onReview} />
+        <section className="surface progress-panel">
+          <div className="panel-top">
+            <span className="eyebrow">
+              <CalendarDays size={15} /> NHẬT KÝ HỌC
+            </span>
+            <h2>Lịch sử học tập</h2>
+          </div>
+          {!progress.attempts.length ? (
+            <div className="empty-state">
+              <CalendarDays size={26} />
+              <strong>Chưa có hoạt động</strong>
+              <p>Hoàn thành bài học hoặc luyện một kỹ năng để bắt đầu.</p>
+            </div>
+          ) : (
+            <>
+              <div className="history-list">
+                {progress.attempts.slice(0, historySize).map((attempt) => (
+                  <details className="answer-detail" key={attempt.id}>
+                    <summary>
+                      <div>
+                        <strong>{attempt.title}</strong>
+                        <p className="metadata">
+                          {formatDay(attempt.date)} ·{" "}
+                          {attempt.diagnostic
+                            ? "Báo cáo kỹ năng"
+                            : attempt.type === "placement"
+                              ? "Bản cũ"
+                              : attempt.level}{" "}
+                          · {Math.max(1, Math.round(attempt.seconds / 60))} phút
+                        </p>
+                      </div>
+                      <span className="history-score">
+                        {attempt.total ? `${attempt.score}/${attempt.total}` : "Đã lưu"}
+                      </span>
+                      <ChevronRight className="detail-chevron" size={16} />
+                    </summary>
+                    <div className="answer-detail-content">
+                      {attempt.diagnostic && (
+                        <AssessmentReport report={attempt.diagnostic} compact />
+                      )}
+                      {attempt.diagnostic?.productive.map(
+                        (item) =>
+                          item.text && (
+                            <div key={item.skill}>
+                              <strong>
+                                {item.skill === "writing" ? "Bài viết" : "Ghi chú phần Nói"}
+                              </strong>
+                              <p className="attempt-text">{item.text}</p>
+                            </div>
+                          ),
+                      )}
+                      {attempt.text && <p className="attempt-text">{attempt.text}</p>}
+                      {attempt.checklist && (
+                        <p>Tự đánh giá: {attempt.checklist.join(", ") || "Chưa chọn tiêu chí"}</p>
+                      )}
+                      {attempt.audio && <AudioPlayback blob={attempt.audio} />}
+                      {attempt.answers && <AnswerSummary answers={attempt.answers} />}
+                    </div>
+                  </details>
+                ))}
+              </div>
+              {historySize < progress.attempts.length && (
+                <button
+                  className="text-button history-more"
+                  onClick={() => setHistorySize(historySize + 5)}
+                >
+                  Xem thêm <ArrowRight size={16} />
+                </button>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+      <section className="surface backup-panel">
+        <IconBox tone="sage">
+          <Database size={22} />
+        </IconBox>
+        <div>
+          <h2>Dữ liệu trên thiết bị</h2>
+          <p>
+            Tiến độ, bài viết và bản ghi âm không được tải lên máy chủ. Nếu xóa dữ liệu trình duyệt,
+            bạn sẽ mất các mục chưa sao lưu.
+          </p>
+          <div className="backup-actions">
+            <button className="button button-primary" disabled={busy} onClick={onExport}>
+              <Download size={17} /> Xuất bản sao lưu
+            </button>
+            <button
+              className="button button-secondary"
+              disabled={busy}
+              onClick={() => file.current?.click()}
+            >
+              <Upload size={17} /> Nhập tệp JSON
+            </button>
+          </div>
+          <span className="metadata backup-note">
+            <ShieldCheck size={15} /> Tệp nhập sẽ thay thế dữ liệu hiện tại sau khi bạn xác nhận.
+          </span>
+        </div>
+        <input
+          type="file"
+          accept=".json,application/json"
+          ref={file}
+          hidden
+          onChange={(event) => {
+            const chosen = event.target.files?.[0];
+            if (chosen) onImport(chosen);
+            event.target.value = "";
+          }}
+        />
+      </section>
+    </>
+  );
+}
