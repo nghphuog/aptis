@@ -7,7 +7,7 @@ import {
   normalizeQuote,
   speakingCriteria,
   speakingSampleRate,
-} from "../src/speaking-feedback";
+} from "../src/speaking-feedback.ts";
 
 const endpoint = "https://api.openai.com/v1/chat/completions";
 const audioLimit = 44 + maxSpeakingSeconds * speakingSampleRate * 2;

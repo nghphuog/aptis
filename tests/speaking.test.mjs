@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { after, test } from "node:test";
 import { createServer } from "vite";
 
@@ -74,6 +75,20 @@ test("speaking scores require evidence in each of six criteria", () => {
   assert.equal(speakingTotal(report), undefined);
   report.criteria.fluency.second = 5;
   assert.equal(isSpeakingFeedback(report), false);
+});
+
+test("the speaking web handler loads with Node's native module resolution", () => {
+  const script = `
+    import handler from "./api/speaking-feedback.ts";
+    const response = await handler.fetch(new Request("http://localhost/api/speaking-feedback"));
+    console.log(response.status);
+  `;
+  const status = execFileSync(
+    process.execPath,
+    ["--experimental-strip-types", "--input-type=module", "-e", script],
+    { cwd: new URL("../", import.meta.url), encoding: "utf8" },
+  );
+  assert.equal(status.trim(), "405");
 });
 
 test("speaking endpoint rejects invalid method, credentials or duration before any provider request", async (t) => {
