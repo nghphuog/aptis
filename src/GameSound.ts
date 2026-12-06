@@ -1,6 +1,15 @@
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "react";
 
-type Cue = "tap" | "drop" | "travel" | "correct" | "retry" | "finish";
+const assetRoot = `${import.meta.env.BASE_URL}game/audio/`;
+const samples = {
+  tap: { file: "tap.wav", volume: 0.54 },
+  drop: { file: "drop.wav", volume: 0.58 },
+  travel: { file: "travel.wav", volume: 0.69 },
+  correct: { file: "correct.wav", volume: 0.72 },
+  retry: { file: "retry.wav", volume: 0.64 },
+  finish: { file: "finish.wav", volume: 0.72 },
+} as const;
+type Cue = keyof typeof samples;
 type Play = (cue: Cue, source?: Element) => void;
 
 export const GameSoundContext = createContext<Play>(() => {});
@@ -9,37 +18,65 @@ export function useGameSound() {
   return useContext(GameSoundContext);
 }
 
-const patterns = {
-  tap: [74],
-  drop: [62, 74],
-  travel: [57, 69],
-  correct: [72, 76, 79, 84],
-  retry: [65, 60],
-  finish: [67, 71, 74, 79, 83, 86],
-} satisfies Record<Cue, number[]>;
+function isLessonAudioPlaying() {
+  return [...document.querySelectorAll("audio")].some((audio) => !audio.paused && !audio.ended);
+}
 
 export function useGameAudio(enabled: boolean, quiet: boolean, ambient: boolean) {
   const context = useRef<AudioContext>(null);
+  const buffers = useRef(new Map<Cue, Promise<AudioBuffer>>());
   const music = useRef<HTMLAudioElement>(null);
+  const lastTap = useRef(-Infinity);
 
-  function unlock() {
-    if (!context.current && !document.hidden) {
+  function loadSample(cue: Cue, audio: AudioContext) {
+    const cached = buffers.current.get(cue);
+    if (cached) return cached;
+    const sample = fetch(assetRoot + samples[cue].file)
+      .then((response) => {
+        if (!response.ok) throw new Error("Game sound could not load");
+        return response.arrayBuffer();
+      })
+      .then((data) => audio.decodeAudioData(data));
+    buffers.current.set(cue, sample);
+    void sample.catch(() => {
+      if (buffers.current.get(cue) === sample) buffers.current.delete(cue);
+    });
+    return sample;
+  }
+
+  function prepare() {
+    if (document.hidden) return;
+    if (!context.current) {
       try {
         context.current = new AudioContext();
       } catch {
         return;
       }
+      const audio = context.current;
+      for (const cue of Object.keys(samples) as Cue[]) void loadSample(cue, audio);
     }
     const audio = context.current;
-    if (audio?.state === "suspended") void audio.resume().catch(() => {});
+    const running = audio.state === "running" ? Promise.resolve() : audio.resume();
+    return { audio, running };
+  }
+
+  function unlock() {
+    void prepare()?.running.catch(() => {});
+  }
+
+  function stopEffects() {
+    const audio = context.current;
+    context.current = null;
+    buffers.current.clear();
+    void audio?.close().catch(() => {});
   }
 
   function startMusic() {
     if (document.hidden) return;
     if (!music.current) {
-      const track = new Audio(`${import.meta.env.BASE_URL}game/moonlit-grove.mp3`);
+      const track = new Audio(assetRoot + "campfire-guitar.mp3");
       track.loop = true;
-      track.volume = 0.36;
+      track.volume = 0.42;
       music.current = track;
     }
     if (music.current.paused) void music.current.play().catch(() => {});
@@ -47,6 +84,7 @@ export function useGameAudio(enabled: boolean, quiet: boolean, ambient: boolean)
 
   useEffect(() => {
     function sync() {
+      if (document.hidden) stopEffects();
       if (enabled && ambient && !document.hidden) startMusic();
       else music.current?.pause();
     }
@@ -58,40 +96,41 @@ export function useGameAudio(enabled: boolean, quiet: boolean, ambient: boolean)
     };
   }, [enabled, ambient]);
 
-  useEffect(() => {
-    if (enabled && !quiet) return;
-    const audio = context.current;
-    context.current = null;
-    void audio?.close().catch(() => {});
+  useLayoutEffect(() => {
+    if (!enabled || quiet) stopEffects();
   }, [enabled, quiet]);
+  useEffect(() => stopEffects, []);
 
   const play: Play = (cue, source) => {
     if (!enabled || quiet || document.hidden || source?.closest("[data-game-quiet]")) return;
-    if ([...document.querySelectorAll("audio")].some((audio) => !audio.paused && !audio.ended))
-      return;
-    unlock();
-    const audio = context.current;
-    if (!audio) return;
-    const now = audio.currentTime;
-    const interval = cue === "tap" ? 0.036 : cue === "finish" ? 0.096 : 0.071;
-    patterns[cue].forEach((midi, index, notes) => {
-      const oscillator = audio.createOscillator();
-      const gain = audio.createGain();
-      const start = now + index * interval;
-      const duration = interval * (index === notes.length - 1 && cue !== "tap" ? 1.7 : 0.87);
-      oscillator.type = cue === "tap" || cue === "retry" ? "triangle" : "square";
-      oscillator.frequency.value = 440 * 2 ** ((midi - 69) / 12);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(cue === "tap" ? 0.027 : 0.041, start + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-      oscillator.connect(gain).connect(audio.destination);
-      oscillator.start(start);
-      oscillator.stop(start + duration + 0.004);
-      oscillator.onended = () => {
-        oscillator.disconnect();
-        gain.disconnect();
-      };
-    });
+    if (isLessonAudioPlaying()) return;
+    const now = performance.now();
+    if (cue === "tap" && now - lastTap.current < 75) return;
+    if (cue === "tap") lastTap.current = now;
+    const prepared = prepare();
+    if (!prepared) return;
+    const { audio, running } = prepared;
+    void Promise.all([running, loadSample(cue, audio)])
+      .then(([, buffer]) => {
+        if (
+          context.current !== audio ||
+          document.hidden ||
+          isLessonAudioPlaying() ||
+          performance.now() - now > 500
+        )
+          return;
+        const player = audio.createBufferSource();
+        const gain = audio.createGain();
+        player.buffer = buffer;
+        gain.gain.value = samples[cue].volume;
+        player.connect(gain).connect(audio.destination);
+        player.onended = () => {
+          player.disconnect();
+          gain.disconnect();
+        };
+        player.start();
+      })
+      .catch(() => {});
   };
 
   return { play, unlock, startMusic };

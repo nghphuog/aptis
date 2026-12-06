@@ -15,8 +15,6 @@ hit stops, and the target from Hollow Crown, Copyright (c) 2026 rehan-remade, MI
 https://github.com/rehan-remade/hollow-crown
 The separately licensed Patch Pixel gallery font is not bundled in Bloom Quest.
 
-moonlit-grove.mp3 is an original chiptune composed for this mode.
-
 MIT License
 
 Copyright (c) 2026 Patch
@@ -39,3 +37,16 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Game audio is available under CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+audio/campfire-guitar.mp3 is "A Small Fire Will Do" by Cal McEachern (Trex0n).
+The original acoustic loop was level-adjusted and encoded as MP3.
+https://opengameart.org/content/a-small-fire-will-do-calming-loop
+
+audio/{tap,drop,travel,correct,retry,finish}.wav uses "Various Sound Effects"
+by laleksic, respectively switch_on.wav, drawer_close.wav, turn_page.wav,
+bell.wav, switch_off.wav, and pickup_coins.wav. These recordings were trimmed,
+level-adjusted, and resampled for the web.
+https://opengameart.org/content/various-sound-effects

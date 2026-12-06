@@ -152,4 +152,5 @@
 /public/images/bloom-focus.webp -filter -diff -merge -text
 /public/effects/bloom-spark.webp -filter -diff -merge -text
 /public/game/*.webp -filter -diff -merge -text
-/public/game/*.mp3 -filter -diff -merge -text
+/public/game/audio/*.mp3 -filter -diff -merge -text
+/public/game/audio/*.wav -filter -diff -merge -text
