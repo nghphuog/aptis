@@ -1328,6 +1328,44 @@ details[open] > summary > .detail-chevron {
   color: var(--accent-deep);
   font-size: 12px;
 }
+.listening-header {
+  flex-wrap: wrap;
+  gap: 7px 10px;
+}
+.listening-header strong {
+  flex-wrap: wrap;
+}
+.listening-replay.text-button {
+  margin-top: 4px;
+  min-height: 44px;
+}
+.listening-resources {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+  padding: clamp(12px, 2vw, 18px);
+}
+.listening-resources > div {
+  min-width: 0;
+}
+.listening-resources h2 {
+  font: 700 clamp(18px, 2.5vw, 24px)/1.2 var(--heading);
+}
+.listening-resources p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.listening-resource-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.listening-resource-links a {
+  text-decoration: none;
+}
 audio {
   display: block;
   width: 100%;

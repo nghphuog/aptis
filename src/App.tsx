@@ -6,8 +6,10 @@ import {
   ChartNoAxesColumnIncreasing,
   Check,
   ChevronRight,
+  ExternalLink,
   Gamepad2,
   GraduationCap,
+  Headphones,
   House,
   Leaf,
   Moon,
@@ -339,6 +341,24 @@ function Sections({
                 {item.id === "grammar" ? "Core · 50 câu" : item.name}
               </button>
             ))}
+          </div>
+        </div>
+      </section>
+      <section className="surface listening-resources" aria-labelledby="listening-resource-title">
+        <IconBox tone="lilac"><Headphones size={22} /></IconBox>
+        <div>
+          <h2 id="listening-resource-title">Luyện nghe với bản thu người thật</h2>
+          <p>Audio, transcript và bài tập miễn phí từ British Council.</p>
+          <div className="listening-resource-links">
+            <a className="button button-secondary" href={`https://learnenglish.britishcouncil.org/free-resources/listening/${selected.toLowerCase()}`} target="_blank" rel="noopener noreferrer">
+              LearnEnglish {selected} <ExternalLink size={14} aria-hidden="true" />
+            </a>
+            <a className="button button-secondary" href="https://learnenglish.britishcouncil.org/free-resources/general/audio-zone" target="_blank" rel="noopener noreferrer">
+              Audio Zone <ExternalLink size={14} aria-hidden="true" />
+            </a>
+            <a className="button button-secondary" href="https://www.britishcouncil.org/exam/english/aptis/prepare-general" target="_blank" rel="noopener noreferrer">
+              Đề nghe Aptis mẫu <ExternalLink size={14} aria-hidden="true" />
+            </a>
           </div>
         </div>
       </section>

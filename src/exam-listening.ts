@@ -40,6 +40,11 @@ export const dialogueLines = {
   ],
 } as const;
 
+export const dialogueIntroductions: Record<keyof typeof dialogueLines, string> = {
+  "b2-dialogue": "You will hear Eva and Tom. Eva speaks first.",
+  "c1-dialogue": "You will hear Leo and Maya. Leo speaks first.",
+};
+
 function dialogue(
   id: keyof typeof dialogueLines,
   keywords: string[],
@@ -48,7 +53,7 @@ function dialogue(
   return {
     id,
     keywords,
-    transcript: dialogueLines[id].map(([, text]) => text).join("\n\n"),
+    transcript: [dialogueIntroductions[id], ...dialogueLines[id].map(([, text]) => text)].join("\n\n"),
     questions: questions.map((question) => ({ ...question, audioId: id })),
   };
 }

@@ -144,10 +144,11 @@ test("study, diagnostic, and mock banks use distinct items with valid theory ref
   assert.equal(new Set(tasks.map(taskKey)).size, tasks.length);
 });
 
-test("listening clips in all banks are real MP3 assets", async () => {
+test("listening clips in all banks are the updated MP3 renders", async () => {
   for (const id of Object.keys(audioBank)) {
     const data = await readFile(new URL(`../public/audio/${id}.mp3`, import.meta.url));
     assert.ok(data.length > 15_000, id);
+    assert.ok(data.includes("Kokoro 82M v1.0"), id);
     assert.ok(
       data.subarray(0, 3).toString("ascii") === "ID3" ||
         (data[0] === 255 && (data[1] & 224) === 224),

@@ -14,6 +14,7 @@ import {
   Maximize2,
   Mic,
   Minimize2,
+  RotateCcw,
   Sparkles,
   Square,
   Timer,
@@ -608,11 +609,17 @@ export function ListeningPlayer({ id }: { id: string }) {
     if (audio.current) audio.current.playbackRate = speed;
   }, [speed]);
   if (!Object.prototype.hasOwnProperty.call(audioBank, id)) return null;
+  function replay() {
+    const player = audio.current;
+    if (!player) return;
+    player.currentTime = 0;
+    void player.play().catch(() => {});
+  }
   return (
-    <div className="listening-player">
-      <div className="between">
+    <div className="listening-player" data-game-quiet="">
+      <div className="between listening-header">
         <strong>
-          <AudioLines size={18} /> Đoạn nghe <span className="metadata">· Giọng tổng hợp</span>
+          <AudioLines size={18} aria-hidden="true" /> Đoạn nghe <span className="metadata">· Giọng đọc mô phỏng</span>
         </strong>
         <div className="chips speed-chips" aria-label="Tốc độ nghe">
           {[0.85, 1, 1.15].map((rate) => (
@@ -632,7 +639,8 @@ export function ListeningPlayer({ id }: { id: string }) {
         ref={audio}
         controls
         preload="metadata"
-        src={`${import.meta.env.BASE_URL}audio/${id}.mp3`}
+        aria-label="Đoạn nghe tiếng Anh"
+        src={`${import.meta.env.BASE_URL}audio/${id}.mp3?v=kokoro1`}
         onError={() => setFailed(true)}
         onLoadedMetadata={() => {
           setFailed(false);
@@ -641,6 +649,9 @@ export function ListeningPlayer({ id }: { id: string }) {
       >
         Trình duyệt không hỗ trợ phát âm thanh.
       </audio>
+      {!failed && <button type="button" className="text-button listening-replay" onClick={replay}>
+        <RotateCcw size={15} aria-hidden="true" /> Nghe lại từ đầu
+      </button>}
       {failed && (
         <p role="status" className="metadata">
           Chưa tải được đoạn nghe.{" "}

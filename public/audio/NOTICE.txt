@@ -1,0 +1,15 @@
+Bloom English original listening scripts. These MP3 clips were synthesized
+offline with Hexgrad Kokoro 82M v1.0 (Apache License 2.0) using kokoro-onnx
+model-files-v1.1. Voices include British and American English.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1
+
+Generation prerequisites: Node and the repository dependencies, FFmpeg, Python
+with kokoro-onnx 0.5.0 and misaki[en] 0.9.4, and spaCy's en_core_web_sm model.
+Download kokoro-v1.0.onnx and voices-v1.0.bin from the linked release.
+From the project root, run node scripts/render-listening.mjs <python> <model-dir>.
+Pass audio IDs at the end to regenerate just those clips.
+The model is rendered locally with telemetry disabled. A network-isolated shell
+can be used after downloading the prerequisites.
+
+The LearnEnglish and Aptis links in the app open British Council resources.
