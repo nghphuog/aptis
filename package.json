@@ -16,6 +16,7 @@
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "5.3.0",
     "lucide-react": "^1.86.0",
+    "pixelfx": "https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

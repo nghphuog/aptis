@@ -8,6 +8,8 @@ import {
   CircleCheck,
   CircleHelp,
   Clock3,
+  Flag,
+  Footprints,
   Leaf,
   Maximize2,
   Mic,
@@ -59,6 +61,9 @@ import SpeakingTimer from "./SpeakingTimer";
 import { deskImage } from "./ui";
 import { questionKey, taskKey } from "./learning-history";
 import { availableQuestions, availableTasks, dailyQuestions, practiceSet } from "./practice-bank";
+import QuestTrail, { QuestCheckpoint, StudyGameContext, useQuestEffects, type Stop } from "./QuestTrail";
+import PixelEffect, { warmQuestEffects } from "./PixelEffect";
+import { useGameSound } from "./GameSound";
 
 export type Activity =
   | { type: "daily"; day: number; replay?: boolean }
@@ -139,6 +144,12 @@ function Quiz({
   const [animatedIndex, setAnimatedIndex] = useState<number>();
   const [choices, setChoices] = useState<Record<number, number>>({});
   const [sequences, setSequences] = useState<Record<number, number[]>>({});
+  const [furthest, setFurthest] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [flags, setFlags] = useState<Record<number, boolean>>({});
+  const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const quest = useQuestEffects();
+  const play = useGameSound();
   const quizRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moving = useRef(false);
@@ -149,6 +160,13 @@ function Quiz({
     if (!moving.current) return;
     moving.current = false;
     headingRef.current?.focus({ preventScroll: true });
+    if (quest.animate) {
+      headingRef.current?.closest(".quiz-heading")?.animate(
+        [{ transform: `translateX(${direction === "forward" ? 8 : -8}px)`, opacity: 0.8 },
+         { transform: "translateX(0)", opacity: 1 }],
+        { duration: 235, easing: "ease-out" },
+      );
+    }
     const top = quizRef.current?.getBoundingClientRect().top;
     if (top !== undefined && top < 16) window.scrollBy(0, top - 16);
   }, [index]);
@@ -163,6 +181,12 @@ function Quiz({
   function moveTo(next: number) {
     if (next === index) return;
     setAnimatedIndex(undefined);
+    setFurthest((visited) => Math.max(visited, next));
+    if (quest.active) {
+      setDirection(next > index ? "forward" : "back");
+      quest.fire("portal");
+      if (!questions[next].audioId && quizRef.current) play("travel", quizRef.current);
+    }
     moving.current = true;
     setIndex(next);
   }
@@ -170,6 +194,9 @@ function Quiz({
     if (guided && !reviewed) {
       setChecked({ ...checked, [index]: true });
       setAnimatedIndex(index);
+      const nextCombo = picked === question.correct ? combo + 1 : 0;
+      setCombo(nextCombo);
+      quest.fire(nextCombo >= 2 ? "combo" : nextCombo === 1 ? "correct" : "retry", nextCombo);
       requestAnimationFrame(() => {
         const panel = feedbackRef.current;
         if (!panel) return;
@@ -186,19 +213,38 @@ function Quiz({
     onSubmit(questions.map((item, i) => ({ question: item, selected: choices[i] })));
   }
   function arrange(next: number[]) {
+    quest.fire("place");
     setSequences({ ...sequences, [index]: next });
     setChoices({
       ...choices,
       [index]: question.choices.indexOf(next.map((item) => "ABC"[item]).join(" → ")),
     });
   }
+  const stops = quest.active ? questions.map((item, position): Stop => {
+    if (guided && position > furthest) return "locked";
+    if (guided && checked[position]) return choices[position] === item.correct ? "correct" : "retry";
+    return choices[position] !== undefined && choices[position] >= 0 ? "answered" : "open";
+  }) : [];
+  const reaction = quest.cue && ["correct", "retry", "combo"].includes(quest.cue.effect);
   return (
-    <div className="quiz" ref={quizRef} data-game-quiet={question.audioId ? "" : undefined}>
+    <div className="quiz" ref={quizRef} data-quest={quest.active || undefined} data-game-quiet={question.audioId ? "" : undefined}>
+      {quest.active && (
+        <QuestTrail index={index} stops={stops} flags={flags} guided={guided} combo={combo}
+          kind={question.meta?.skill} direction={direction} animate={quest.animate}
+          cue={reaction ? undefined : quest.cue} onMove={moveTo} />
+      )}
       <div className="between quiz-meta">
         <span className="quiz-position">Câu {index + 1} / {questions.length}</span>
         <span className="quiz-category">
           {question.meta?.aptisPart || question.kind || "Chọn một đáp án"}
         </span>
+        {quest.active && <button type="button" className="button button-quiet quest-flag" aria-pressed={Boolean(flags[index])}
+          onClick={() => {
+            if (!flags[index]) quest.fire("flag");
+            setFlags({ ...flags, [index]: !flags[index] });
+          }}>
+          <Flag size={15} aria-hidden="true" /> Đánh dấu
+        </button>}
       </div>
       <div
         className="meter"
@@ -210,7 +256,8 @@ function Quiz({
       >
         <div style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
       </div>
-      <div className="quiz-heading">
+      <div className="quiz-heading" data-direction={quest.active ? direction : undefined}>
+        {quest.active && <span className="quest-question-seal" aria-hidden="true"><BookOpen size={20} /></span>}
         <h2 lang="en" className="question-title" ref={headingRef} tabIndex={-1}>
           {question.prompt}
         </h2>
@@ -321,17 +368,19 @@ function Quiz({
         </button>
       )}
       {reviewed && (
-        <div ref={feedbackRef}>
+        <div ref={feedbackRef} className={quest.active ? "quest-answer-reaction" : undefined}>
           <AnswerFeedback key={visibleQuestion} correct={picked === question.correct} animate={animatedIndex === index}>
             {picked !== question.correct && <p>Đáp án đúng <strong lang="en">{question.choices[question.correct]}</strong></p>}
             <p>{question.explanation}</p>
           </AnswerFeedback>
+          {reaction && quest.animate && animatedIndex === index && <PixelEffect cue={quest.cue} animate />}
         </div>
       )}
       <div className="between quiz-actions quiz-navigation">
         <button
-          className="button button-quiet"
+          className="button button-quiet quest-back"
           disabled={index === 0}
+          data-game-silent={quest.active ? "" : undefined}
           onClick={() => moveTo(index - 1)}
         >
           <ArrowLeft size={16} /> Câu trước
@@ -339,11 +388,11 @@ function Quiz({
         <button
           className="button button-primary"
           disabled={!headingMatch && (picked === undefined || picked < 0)}
-          data-game-silent={(guided && !reviewed) || (last && missing === -1) ? "" : undefined}
+          data-game-silent={quest.active || (guided && !reviewed) || (last && missing === -1) ? "" : undefined}
           onClick={advance}
         >
           {guided && !reviewed ? "Kiểm tra" : last ? (missing === -1 ? finishLabel : "Đến câu chưa trả lời") : "Tiếp theo"}{" "}
-          <ArrowRight size={17} />
+          {quest.active && (!guided || reviewed) ? <Footprints size={17} /> : <ArrowRight size={17} />}
         </button>
       </div>
     </div>
@@ -402,8 +451,13 @@ function Daily({
   const [step, setStep] = useState(0);
   const [thought, setThought] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
+  const quest = useQuestEffects();
   const lesson = lessons[day];
   const stages = ["Khởi động", "Kiến thức", "Thực hành", "Tổng kết"];
+  function enterStage(next: 0 | 1) {
+    quest.fire(next === 1 ? "learn" : "portal");
+    setStep(next);
+  }
   const challenge =
     target === "B1"
       ? `Dùng “${lesson.words[0][0]}” để viết một câu về bản thân.`
@@ -412,6 +466,7 @@ function Daily({
         : `Dùng “${lesson.words[2][0]}” trong một đoạn ngắn trình bày hai góc nhìn và nêu điều kiện khiến bạn thay đổi quan điểm.`;
   return (
     <div>
+      {quest.active && step < 2 && <QuestCheckpoint label={stages[step]} detail={`Chặng ${step + 1}/${stages.length}`} cue={quest.cue} animate={quest.animate} />}
       <ol className="steps" aria-label="Các bước trong bài học">
         {stages.map((stage, i) => (
           <li
@@ -442,7 +497,7 @@ function Daily({
             onChange={(e) => setThought(e.target.value)}
           />
           <div className="end">
-            <button className="button button-primary" onClick={() => setStep(1)}>
+            <button className="button button-primary" onClick={() => enterStage(1)}>
               Vào bài học <ArrowRight size={17} />
             </button>
           </div>
@@ -475,7 +530,7 @@ function Daily({
             <strong>Thử thêm · {target}</strong> {challenge}
           </p>
           <div className="between quiz-actions">
-            <button className="button button-quiet" onClick={() => setStep(0)}>
+            <button className="button button-quiet" onClick={() => enterStage(0)}>
               <ArrowLeft size={16} /> Quay lại
             </button>
             <button className="button button-primary" onClick={() => setStep(2)}>
@@ -891,6 +946,7 @@ function OpenExercise({
   const [checked, setChecked] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [audioBusy, setAudioBusy] = useState(false);
+  const quest = useQuestEffects();
   const current = tasks[index];
   const visibleTask = taskKey(current);
   useEffect(() => onSeen(visibleTask), [visibleTask, onSeen]);
@@ -931,6 +987,10 @@ function OpenExercise({
   };
   return (
     <div className="activity-card open-exercise">
+      {quest.active && <QuestCheckpoint
+        label={type === "writing" ? "Nhiệm vụ viết" : "Nhiệm vụ nói"}
+        detail={submitted ? "Đã ghi nhận bài" : `Phần ${index + 1}/${tasks.length}`}
+        cue={quest.cue} animate={quest.animate} />}
       {mock && (
         <span className="eyebrow">
           PHẦN {index + 1}/{tasks.length}
@@ -1094,6 +1154,7 @@ function OpenExercise({
                 className="button button-primary"
                 onClick={() => {
                   if (hasNextPart) {
+                    quest.fire("portal");
                     changeTask(index + 1);
                     window.scrollTo(0, 0);
                   } else onContinue?.();
@@ -1133,6 +1194,7 @@ function OpenExercise({
                 taskMeta: task.meta,
               });
               setSubmitted(true);
+              quest.fire("collect");
             }}
           >
             {diagnostic ? "Ghi nhận và xem mẫu" : "Lưu bài và xem mẫu"} <ArrowRight size={17} />
@@ -1397,6 +1459,7 @@ export default function Study({
   onNextPractice,
   onReview,
   gameMode,
+  motion,
 }: {
   activity: Activity;
   target: Level;
@@ -1413,7 +1476,11 @@ export default function Study({
   onNextPractice: (replay?: boolean) => void;
   onReview: () => void;
   gameMode: boolean;
+  motion: boolean;
 }) {
+  useEffect(() => {
+    if (gameMode && motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) warmQuestEffects();
+  }, [gameMode, motion]);
   const [start] = useState(Date.now);
   const savedAt = useRef(start);
   const [showClock, setShowClock] = useState(false);
@@ -1472,7 +1539,7 @@ export default function Study({
       />
     );
   }
-  return (
+  const page = (
     <div className="study-page">
       <div className="between study-tools">
         <button className="button button-quiet" onClick={onExit}>
@@ -1541,6 +1608,7 @@ export default function Study({
       )}
     </div>
   );
+  return <StudyGameContext.Provider value={{ active: gameMode, motion }}>{page}</StudyGameContext.Provider>;
 }
 
 export { AnswerSummary };

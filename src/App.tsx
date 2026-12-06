@@ -60,6 +60,7 @@ const BreakDialog = lazy(() =>
 );
 const Study = lazy(() => import("./Study"));
 const Knowledge = lazy(() => import("./Knowledge"));
+const EffectsGallery = lazy(() => import("./EffectsGallery"));
 
 const nav = [
   { id: "hom-nay", label: "Hôm nay", short: "Hôm nay", icon: House },
@@ -357,6 +358,7 @@ export default function App() {
   const [mockIndex, setMockIndex] = useState<number>();
   const [focus, setFocus] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [showEffects, setShowEffects] = useState(false);
   const [breakMode, setBreakMode] = useState<BreakMode>();
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [busy, setBusy] = useState(false);
@@ -368,7 +370,7 @@ export default function App() {
     activity?.type === "listening" ||
     activity?.type === "placement" ||
     (!!activity && "format" in activity && activity.format === "mock");
-  const gameHome = view === "hom-nay" && !activity && !settings && !breakMode && !backup;
+  const gameHome = view === "hom-nay" && !activity && !settings && !showEffects && !breakMode && !backup;
   const { play, unlock, startMusic } = useGameAudio(gameSound, quiet, gameHome);
 
   useEffect(() => {
@@ -768,6 +770,7 @@ export default function App() {
                 seen={seen}
                 onSeen={markSeen}
                 gameMode={gameMode}
+                motion={profile.motion}
               />
             ) : view === "hom-nay" ? (
               <Dashboard
@@ -786,6 +789,7 @@ export default function App() {
                   start({ type: "mixed", level: profile.level, theoryId, size: 6 })
                 }
                 onBreak={() => setBreakMode("breathing")}
+                onEffects={() => setShowEffects(true)}
               />
             ) : view === "luyen-section" ? (
               <Sections
@@ -842,6 +846,13 @@ export default function App() {
           onClose={() => setSettings(false)}
           onPlacement={() => start({ type: "placement" }, "hom-nay")}
         />
+      )}
+      {showEffects && (
+        <Suspense fallback={<Dialog title="Kho hiệu ứng PixelFX" onClose={() => setShowEffects(false)}>
+          <p role="status">Đang tải thư viện hiệu ứng…</p>
+        </Dialog>}>
+          <EffectsGallery motion={profile.motion} onClose={() => setShowEffects(false)} />
+        </Suspense>
       )}
       {breakMode && (
         <Suspense fallback={null}>

@@ -14,6 +14,9 @@ importers:
       lucide-react:
         specifier: ^1.86.0
         version: 1.86.0(@types/react@19.2.14)(react@19.2.4)
+      pixelfx:
+        specifier: https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826
+        version: https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826
       react:
         specifier: ^19.0.0
         version: 19.2.4
@@ -578,6 +581,11 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  pixelfx@https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826:
+    resolution: {gitHosted: true, integrity: sha512-5MYHmpUWphnhc6wcWjcWZhGALXTie/Es1/CSdBtwaSD0yvY64PbmQU47Bgpnmwq2+AEpZnYI8CvmzONe/QVUDw==, tarball: https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826}
+    version: 0.3.1
+    engines: {node: '>=18'}
+
   postcss@8.5.23:
     resolution: {integrity: sha512-g50586zr4bZmwFiTlflMu8E0bDTb5I5gertgwAKmsdUlTQIhZtunzUlD1WSzwcVWPoAVpsrA6vlfCD7oXvRwgg==}
     engines: {node: ^10 || ^12 || >=14}
@@ -1028,6 +1036,8 @@ snapshots:
   picocolors@1.1.1: {}
 
   picomatch@4.0.7: {}
+
+  pixelfx@https://codeload.github.com/patch-gg/pixelfx/tar.gz/5294518ce7c72e48b6100a744596e0acf57f2826: {}
 
   postcss@8.5.23:
     dependencies:

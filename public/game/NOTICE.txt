@@ -5,8 +5,15 @@ https://github.com/patch-gg/pixelfx/tree/5294518ce7c72e48b6100a744596e0acf57f282
 moonlit-grove.webp uses weather/fireflies, fire/torch and the stock hero from
 src/core/actor.js with an original scene laid out using the PixelFX painter.
 bloom-scout.webp is the recolored stock hero with an added scarf.
+quest-walk.webp animates the same hero; quest-terrain.webp is the grove without the hero.
 bloom-retry.webp and bloom-quest.webp use ui/exclamation and ui/quest-complete.
 Fireflies and the torch are based on open-source Sprite Fusion effects by Hugo Duprez.
+
+The live effects library and renderer use the same revision. Effects which credit
+Sprite Fusion or Hugo Duprez retain that attribution. The act system adapts poses,
+hit stops, and the target from Hollow Crown, Copyright (c) 2026 rehan-remade, MIT.
+https://github.com/rehan-remade/hollow-crown
+The separately licensed Patch Pixel gallery font is not bundled in Bloom Quest.
 
 moonlit-grove.mp3 is an original chiptune composed for this mode.
 

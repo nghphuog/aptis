@@ -1,0 +1,476 @@
+[data-quest] {
+  --quest-gold: #f3cb81;
+  --quest-line: #796482;
+}
+[data-quest] > .meter,
+[data-quest] > .quiz-meta .quiz-position {
+  display: none;
+}
+.quest-field {
+  --path-padding: 9px;
+  --map-width: 108px;
+  margin-bottom: 13px;
+  border: 1px solid var(--quest-line);
+  box-shadow:
+    0 3px #111020,
+    inset 0 0 0 1px #8a739457;
+  background: #26263d;
+}
+.quest-field[data-zone="reading"] {
+  --quest-gold: #cab4f1;
+  --quest-line: #8470a6;
+}
+.quest-field[data-zone="listening"] {
+  --quest-gold: #a7e8ef;
+  --quest-line: #577b91;
+}
+.quest-scene,
+.quest-checkpoint {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: #161a2d;
+}
+.quest-scene {
+  --runner-position: clamp(
+    23px,
+    calc(
+      var(--path-padding) + (100% - 2 * var(--path-padding) - var(--map-width) - 8px) *
+        var(--runner-progress)
+    ),
+    calc(100% - 23px)
+  );
+  height: 97px;
+}
+.quest-world {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #1c1c34 1%, #1e233858 40%, #1b213860 80%, #1a1c31 100%),
+    url("/game/quest-terrain.webp") center 64% / cover no-repeat;
+  image-rendering: pixelated;
+}
+[data-zone="reading"] .quest-world {
+  filter: hue-rotate(36deg);
+}
+[data-zone="listening"] .quest-world {
+  filter: hue-rotate(-26deg);
+}
+.quest-hud,
+.quest-path {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.quest-hud {
+  position: relative;
+  z-index: 1;
+  padding: 8px 10px;
+  font-family: var(--game-hud);
+  font-size: 12px;
+  color: #faf0d9;
+}
+.quest-hud > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid #786784;
+  background: #19172eed;
+}
+.quest-position svg,
+.quest-combo {
+  color: var(--quest-gold);
+}
+.quest-hud .quest-combo {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 40px;
+  border-color: #967252;
+  box-shadow: 2px 2px #12111f;
+}
+.quest-runner {
+  position: absolute;
+  left: var(--runner-position);
+  bottom: 0;
+  width: 44px;
+  height: 56px;
+  transform: translateX(-50%);
+  transition: left 370ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.quest-runner-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: url("/game/quest-walk.webp") 0 0 / 700% 100% no-repeat;
+  image-rendering: pixelated;
+  animation: quest-step 420ms steps(6) both;
+}
+.quest-runner[data-direction="back"] .quest-runner-sprite {
+  scale: -1 1;
+}
+@keyframes quest-step {
+  to {
+    background-position-x: 100%;
+  }
+}
+.quest-scene > .quest-vfx {
+  position: absolute;
+  width: 164px;
+  height: 124px;
+  left: var(--runner-position);
+  bottom: -15px;
+  object-fit: contain;
+  translate: -50% 0;
+}
+.quest-vfx,
+.fx-preview-canvas {
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.quest-path {
+  position: relative;
+  padding: 6px var(--path-padding);
+  border-top: 1px solid var(--quest-line);
+}
+.quest-track {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: repeat(var(--quest-nodes), minmax(0, 1fr));
+  gap: 3px;
+}
+.quest-track::before {
+  position: absolute;
+  content: "";
+  height: 2px;
+  top: 50%;
+  inset-inline: 6%;
+  background: repeating-linear-gradient(90deg, #846f8e 0 5px, #403b57 5px 8px);
+}
+.quest-track > li,
+.quest-map-grid > li {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+}
+.quest-stop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 43px);
+  min-height: 44px;
+  border: 1px solid #6e617e;
+  border-radius: 2px;
+  background: #29283e;
+  box-shadow: 0 2px #151322;
+  color: #f7ebda;
+  font: 700 13px/1 var(--game-hud);
+}
+.quest-stop[data-stop="locked"] {
+  opacity: 0.85;
+  background: #242335;
+  color: #b1a9bd;
+  border-style: dashed;
+}
+.quest-stop[data-stop="answered"],
+.quest-stop[data-stop="correct"] {
+  background: #254347;
+  color: #c7fae1;
+  border-color: #6fb8a0;
+}
+.quest-stop[data-stop="retry"] {
+  background: #4c3249;
+  color: #ffc6ce;
+  border-color: #c38196;
+}
+.quest-stop[aria-current="step"] {
+  border-color: var(--quest-gold);
+  box-shadow:
+    inset 0 -3px var(--quest-gold),
+    0 2px #1a1526;
+}
+.quest-stop:hover:not(:disabled) {
+  border-color: var(--quest-gold);
+  transform: translateY(-2px);
+}
+.quest-stop-mark {
+  position: absolute;
+  bottom: 4px;
+  right: 2px;
+}
+.quest-flag-mark {
+  color: #ffcf77;
+  top: 2px;
+}
+.quest-map-button.button {
+  flex-shrink: 0;
+  width: var(--map-width);
+  gap: 5px;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+.quest-map-button small {
+  color: var(--quest-gold);
+}
+.quest-map-grid {
+  margin-block: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+  gap: 7px;
+}
+.quest-map-grid .quest-stop {
+  width: 100%;
+}
+.quest-map-legend,
+.fx-actions > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-quest] > .quiz-meta {
+  min-height: 42px;
+  padding-inline: 2px;
+  gap: 8px;
+}
+[data-quest] .quiz-category {
+  margin-inline-end: auto;
+  max-width: none;
+  text-align: left;
+  color: #dfd4e7;
+  font-family: var(--game-hud);
+  line-height: 1.35;
+}
+.quest-flag.button {
+  min-height: 44px;
+  padding-inline: 7px;
+  color: #ecd7ab;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.quest-flag[aria-pressed="true"] {
+  color: #271b2b;
+  background: var(--quest-gold);
+  border-color: var(--quest-gold);
+}
+[data-quest] .quiz-heading {
+  position: relative;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  margin: 0 0 12px;
+  border: 1px solid var(--quest-line);
+  border-left: 3px solid var(--quest-gold);
+  background: linear-gradient(105deg, #37314f 0%, #26263d 85%);
+  box-shadow:
+    3px 3px #141425,
+    inset 0 1px #a28ab044;
+}
+[data-quest] .question-title {
+  margin: 0;
+  flex: 1;
+  font-size: clamp(20px, 2.45vw, 32px);
+  line-height: 1.3;
+  font-weight: 640;
+}
+.quest-question-seal,
+.quest-checkpoint-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  color: var(--quest-gold, var(--accent));
+  border: 1px solid #91748a;
+  box-shadow: 2px 2px #171525;
+  background: #4a3752;
+}
+[data-quest] .quest-answer-reaction {
+  position: relative;
+  isolation: isolate;
+}
+.quest-answer-reaction > .quest-vfx {
+  position: absolute;
+  inset-inline-end: 0;
+  top: -12px;
+  width: min(38%, 182px);
+  height: 104px;
+  object-fit: contain;
+  object-position: right top;
+  opacity: 0.4;
+}
+[data-quest] :is(.choices, .order-question) {
+  padding: 9px;
+  border: 1px solid #514763;
+  background: #1b1d31;
+}
+[data-quest] .choice {
+  min-height: 56px;
+  background: #292a43;
+}
+[data-quest] .choice-selected:not([data-choice-result]) {
+  border-color: var(--quest-gold);
+  background: #41364e;
+}
+[data-quest] .choice-letter {
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  font-family: var(--game-hud);
+}
+[data-quest] .quiz-navigation {
+  border-top-color: #776782;
+}
+[data-quest] .quiz-navigation .button-primary:not(:disabled) {
+  border-color: #ffe6ac;
+  box-shadow:
+    inset 0 2px #ffe3ac87,
+    0 3px #805d4e;
+}
+
+.quest-checkpoint {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  margin-bottom: 10px;
+  min-height: 66px;
+  border: 1px solid #746283;
+  box-shadow: 3px 3px #131122;
+  color: #ffe8bb;
+}
+.quest-checkpoint .quest-world {
+  opacity: 0.56;
+}
+.quest-checkpoint strong {
+  display: block;
+  font-family: var(--game-serif);
+  font-size: 21px;
+  line-height: 1.15;
+}
+.quest-checkpoint small {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--muted);
+}
+.quest-checkpoint .quest-vfx {
+  position: absolute;
+  right: 14px;
+  width: 106px;
+  height: 86px;
+  object-fit: contain;
+}
+
+.fx-gallery {
+  display: grid;
+  gap: 10px;
+}
+.fx-gallery label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink);
+}
+.fx-gallery label > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.fx-gallery :is(input, select) {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  min-height: 40px;
+  background: var(--surface-raised);
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+}
+.fx-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.fx-preview {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: clamp(148px, 33vh, 268px);
+  overflow: hidden;
+  border: 1px solid #736383;
+  background: #101120 radial-gradient(ellipse at 50% 50%, #292941 0%, transparent 72%);
+}
+.fx-preview-frame {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.fx-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.fx-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.fx-preview-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 735px) {
+  [data-game="on"] .study-page:has(.quest-field) .study-heading {
+    padding-block: 6px;
+    margin-bottom: 9px;
+  }
+  [data-game="on"] .study-page:has(.quest-field) .study-heading h1 {
+    font-size: clamp(24px, 6vw, 37px);
+  }
+  [data-quest] .quiz-heading {
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 10px;
+  }
+  [data-quest] .question-title {
+    flex: 1;
+    min-width: calc(100% - 45px);
+  }
+  [data-quest] .question-tools {
+    margin-inline-start: auto;
+  }
+  .quest-question-seal {
+    width: 31px;
+    height: 31px;
+  }
+}
+@media (max-width: 480px) {
+  .quest-field {
+    --path-padding: 5px;
+    --map-width: 64px;
+  }
+  .quest-track {
+    gap: 2px;
+  }
+  .quest-stop {
+    font-size: 11px;
+  }
+  .quest-map-button.button {
+    padding-inline: 5px;
+    font-size: 10px;
+  }
+  .quest-map-button svg {
+    display: none;
+  }
+  .quest-map-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}

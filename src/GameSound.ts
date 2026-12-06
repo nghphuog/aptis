@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef } from "react";
 
-type Cue = "tap" | "drop" | "correct" | "retry" | "finish";
+type Cue = "tap" | "drop" | "travel" | "correct" | "retry" | "finish";
 type Play = (cue: Cue, source?: Element) => void;
 
 export const GameSoundContext = createContext<Play>(() => {});
@@ -12,6 +12,7 @@ export function useGameSound() {
 const patterns = {
   tap: [74],
   drop: [62, 74],
+  travel: [57, 69],
   correct: [72, 76, 79, 84],
   retry: [65, 60],
   finish: [67, 71, 74, 79, 83, 86],

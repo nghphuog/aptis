@@ -12,6 +12,7 @@ import {
   Leaf,
   Minus,
   Settings2,
+  Sparkles,
   Target,
   Zap,
 } from "lucide-react";
@@ -144,6 +145,7 @@ export default function Dashboard({
   onSettings,
   onTopic,
   onBreak,
+  onEffects,
 }: {
   profile: Profile;
   progress: Progress;
@@ -158,6 +160,7 @@ export default function Dashboard({
   onSettings: () => void;
   onTopic: (id: string) => void;
   onBreak: () => void;
+  onEffects: () => void;
 }) {
   const now = new Date();
   const today = dayKey(now);
@@ -339,6 +342,13 @@ export default function Dashboard({
               </span>
               <ChevronRight size={17} aria-hidden="true" />
             </button>
+            {profile.gameMode && (
+              <button type="button" className="today-shortcut" onClick={onEffects}>
+                <IconBox tone="lilac"><Sparkles size={19} /></IconBox>
+                <span><strong>Kho hiệu ứng PixelFX</strong><small>Khám phá và phát thử hiệu ứng</small></span>
+                <ChevronRight size={17} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </section>
       </div>
