@@ -9,13 +9,76 @@ import {
   speakingSampleRate,
 } from "../src/speaking-feedback.js";
 
-const endpoint = "https://api.openai.com/v1/chat/completions";
+const model = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite";
+const keyCookie = "__Secure-bloom-gemini";
+const keyPattern = /^[A-Za-z0-9._~-]{20,512}$/;
+const cookieOptions = "Path=/api/speaking-feedback; HttpOnly; Secure; SameSite=Strict";
 const audioLimit = 44 + maxSpeakingSeconds * speakingSampleRate * 2;
 const headers = { "Cache-Control": "no-store" };
 const error = (status: number, message: string) =>
   Response.json({ error: message }, { status, headers });
 const unavailable =
   "Dịch vụ chấm đang gián đoạn. Bản thu của bạn vẫn có thể mở trong lịch sử nếu đã lưu.";
+
+function savedKey(request: Request) {
+  const entry = request.headers.get("cookie")?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(keyCookie + "="));
+  const key = entry?.slice(keyCookie.length + 1);
+  return key && keyPattern.test(key) ? key : undefined;
+}
+
+function geminiHeaders(key: string) {
+  return { "Content-Type": "application/json", "x-goog-api-key": key };
+}
+
+function keyStatus(configured: boolean, cookie?: string) {
+  return Response.json({ configured }, {
+    headers: cookie ? { ...headers, "Set-Cookie": cookie } : headers,
+  });
+}
+
+async function saveKey(request: Request) {
+  if (
+    Number(request.headers.get("content-length")) > 2048 ||
+    !request.headers.get("content-type")?.startsWith("application/json")
+  ) return error(400, "Yêu cầu cần có khóa Gemini API.");
+  const body = asRecord(await request.json().catch(() => null));
+  const key = typeof body?.key === "string" ? body.key.trim() : "";
+  if (!keyPattern.test(key)) return error(400, "Kiểm tra khóa Gemini API đã sao chép từ Google AI Studio.");
+  try {
+    const check = await fetch(model, {
+      headers: geminiHeaders(key),
+      redirect: "error",
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+    });
+    if (!check.ok) return geminiError(check, true);
+  } catch {
+    return error(502, "Chưa kết nối được với Gemini để kiểm tra khóa. Hãy thử lại.");
+  }
+  return keyStatus(true, `${keyCookie}=${key}; ${cookieOptions}; Max-Age=2592000`);
+}
+
+async function geminiError(response: Response, checkingKey = false) {
+  const { status } = response;
+  if (status === 400) {
+    const upstream = asRecord(await response.json().catch(() => null));
+    const problem = asRecord(upstream?.error);
+    if (problem?.status === "FAILED_PRECONDITION") {
+      return error(403, "Kiểm tra điều kiện sử dụng và chế độ thanh toán của dự án trong Google AI Studio.");
+    }
+    const invalidKey = Array.isArray(problem?.details) &&
+      problem.details.some((entry) => asRecord(entry)?.reason === "API_KEY_INVALID");
+    if (!invalidKey && !checkingKey)
+      return error(502, "Gemini chưa xử lý được dữ liệu của bài nói. Bạn có thể thử chấm lại.");
+  }
+  if (status === 400 || status === 401 || status === 403) {
+    return error(403, "Gemini từ chối yêu cầu. Kiểm tra khóa và quyền truy cập Gemini trong Google AI Studio.");
+  }
+  if (status === 429) return error(429, "Gemini đã chạm hạn mức. Kiểm tra mức sử dụng trong Google AI Studio.");
+  if (status === 404) return error(502, "Mô hình Gemini chưa khả dụng cho dự án của bạn.");
+  return error(502, unavailable);
+}
 
 const criterionSchema = {
   type: "object",
@@ -86,16 +149,23 @@ function wavDuration(bytes: Buffer) {
 }
 
 export async function handleSpeakingFeedback(request: Request): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return error(403, "Hãy sử dụng Gemini từ trang Bloom.");
+  }
+  if (request.method === "GET") return keyStatus(Boolean(savedKey(request)));
+  if (request.method === "PUT") return saveKey(request);
+  if (request.method === "DELETE") {
+    return keyStatus(false, `${keyCookie}=; ${cookieOptions}; Max-Age=0`);
+  }
   if (request.method !== "POST") {
     return Response.json(
       { error: "Chọn một bản thu để chấm Speaking." },
-      { status: 405, headers: { ...headers, Allow: "POST" } },
+      { status: 405, headers: { ...headers, Allow: "GET, PUT, DELETE, POST" } },
     );
   }
-  const key = request.headers
-    .get("authorization")
-    ?.match(/^Bearer (sk-[A-Za-z0-9_-]{16,300})$/)?.[1];
-  if (!key) return error(401, "Nhập khóa OpenAI API của bạn để chấm.");
+  const key = savedKey(request);
+  if (!key) return error(401, "Thêm khóa Gemini API trong Cài đặt để chấm.");
   const size = Number(request.headers.get("content-length") ?? 0);
   if (size > audioLimit + 32_000) return error(413, "Bản thu vượt giới hạn 125 giây.");
   if (!request.headers.get("content-type")?.startsWith("multipart/form-data;")) {
@@ -133,62 +203,44 @@ export async function handleSpeakingFeedback(request: Request): Promise<Response
   }
 
   try {
-    const upstream = await fetch(endpoint, {
+    const upstream = await fetch(`${model}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      headers: geminiHeaders(key),
+      redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(45_000)]),
       body: JSON.stringify({
-        model: "gpt-audio-1.5",
-        modalities: ["text"],
-        store: false,
-        max_completion_tokens: 4000,
-        messages: [
-          { role: "system", content: instructions },
+        systemInstruction: { parts: [{ text: instructions }] },
+        contents: [
           {
             role: "user",
-            content: [
-              { type: "text", text: JSON.stringify({ ...task, durationSeconds: duration }) },
-              {
-                type: "input_audio",
-                input_audio: { format: "wav", data: bytes.toString("base64") },
-              },
+            parts: [
+              { text: JSON.stringify({
+                prompt: task.prompt, visuals: task.visuals, level: task.level, durationSeconds: duration,
+              }) },
+              { inlineData: { mimeType: "audio/wav", data: bytes.toString("base64") } },
             ],
           },
         ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "speaking_report",
-              description: "Submit only the evaluated speaking report.",
-              parameters: schema,
-            },
-          },
-        ],
-        tool_choice: { type: "function", function: { name: "speaking_report" } },
+        generationConfig: {
+          responseMimeType: "application/json",
+          responseJsonSchema: schema,
+          maxOutputTokens: 6500,
+        },
       }),
     });
-    if (!upstream.ok) {
-      if (upstream.status === 401 || upstream.status === 403 || upstream.status === 404) {
-        return error(
-          403,
-          "OpenAI từ chối yêu cầu. Kiểm tra khóa và quyền truy cập mô hình audio trong dự án API.",
-        );
-      }
-      if (upstream.status === 429)
-        return error(
-          429,
-          "API đã chạm hạn mức hoặc hết ngân sách. Hãy kiểm tra mục Usage và Billing của tài khoản OpenAI API.",
-        );
-      return error(502, unavailable);
-    }
+    if (!upstream.ok) return geminiError(upstream);
     const result = await upstream.json();
-    const call = result.choices?.[0]?.message?.tool_calls?.[0]?.function;
-    const raw =
-      call?.name === "speaking_report" && typeof call.arguments === "string"
-        ? call.arguments
-        : undefined;
-    const parsed = asRecord(JSON.parse(raw ?? "null"));
+    const candidate = result.candidates?.[0];
+    if (result.promptFeedback?.blockReason || candidate?.finishReason === "SAFETY") {
+      return error(422, "Gemini chưa thể xử lý bản thu này. Hãy thử thu lại câu trả lời cho đề Speaking.");
+    }
+    const raw = Array.isArray(candidate?.content?.parts)
+      ? candidate.content.parts.flatMap((part: unknown) => {
+          const item = asRecord(part);
+          return !item?.thought && typeof item?.text === "string" ? [item.text] : [];
+        }).join("")
+      : "";
+    const parsed = asRecord(JSON.parse(raw || "null"));
     if (parsed?.status === "insufficient") {
       return error(
         422,

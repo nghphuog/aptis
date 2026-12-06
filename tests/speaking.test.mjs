@@ -20,7 +20,10 @@ const { speakingCriteria, speakingTotal, isSpeakingFeedback } = await server.ssr
 const { defaultProfile, emptyProgress, readBackup } = await server.ssrLoadModule("/src/storage.ts");
 
 const task = { prompt: "Explain a habit you changed.", level: "B2" };
-const testKey = "sk-fixture-only-for-local-test";
+const testKey = "bloom-gemini-fixture-only";
+const localApi = "https://bloom.example/api/speaking-feedback";
+const testCookie = `__Secure-bloom-gemini=${testKey}`;
+const geminiModel = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite";
 const sample = () => ({
   version: 1,
   duration: 4,
@@ -60,14 +63,23 @@ function wave(seconds) {
   return new Blob([data], { type: "audio/wav" });
 }
 
-function request(audio = wave(4), authorization = `Bearer ${testKey}`) {
+function request(audio = wave(4), cookie = testCookie) {
   const form = new FormData();
   form.set("task", JSON.stringify(task));
   form.set("audio", audio, "test.wav");
-  return new Request("http://localhost/api/speaking-feedback", {
+  return new Request(localApi, {
     method: "POST",
-    headers: { authorization },
+    headers: { cookie },
     body: form,
+  });
+}
+
+function geminiResult(value) {
+  return Response.json({
+    candidates: [{ content: { parts: [
+      { thought: true, text: "Internal part ignored by the client." },
+      { text: JSON.stringify(value) },
+    ] } }],
   });
 }
 
@@ -94,7 +106,7 @@ test("the compiled speaking handler loads with Node's runtime module resolution"
       }).outputText);
     }
     const { default: handler } = await import(pathToFileURL(join(out, "api/speaking-feedback.js")).href);
-    const response = await handler.fetch(new Request("http://localhost/api/speaking-feedback"));
+    const response = await handler.fetch(new Request(localApi, { method: "HEAD" }));
     assert.equal(response.status, 405);
   } finally {
     await rm(out, { recursive: true, force: true });
@@ -106,12 +118,45 @@ test("speaking endpoint rejects invalid method, credentials or duration before a
     throw new Error("Unexpected provider request");
   });
   assert.equal(
-    (await handleSpeakingFeedback(new Request("http://localhost/api/speaking-feedback"))).status,
+    (await handleSpeakingFeedback(new Request(localApi, { method: "HEAD" }))).status,
     405,
   );
   assert.equal((await handleSpeakingFeedback(request(wave(4), ""))).status, 401);
   assert.equal((await handleSpeakingFeedback(request(wave(1)))).status, 422);
   assert.equal(provider.mock.callCount(), 0);
+});
+
+test("Gemini settings verify and save a browser-only key, hide it from status and delete it", async (t) => {
+  const provider = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, geminiModel);
+    assert.equal(init.headers["x-goog-api-key"], testKey);
+    assert.equal(init.body, undefined);
+    return Response.json({ name: "models/gemini-3.5-flash-lite" });
+  });
+  const settings = (method, origin = "https://bloom.example", key = testKey) => new Request(localApi, {
+    method,
+    headers: { origin, cookie: testCookie, "Content-Type": "application/json" },
+    body: method === "PUT" ? JSON.stringify({ key }) : undefined,
+  });
+
+  assert.deepEqual(await (await handleSpeakingFeedback(new Request(localApi))).json(), { configured: false });
+  assert.equal((await handleSpeakingFeedback(settings("PUT", "https://other.example"))).status, 403);
+  assert.equal((await handleSpeakingFeedback(settings("PUT", undefined, "invalid"))).status, 400);
+  assert.equal(provider.mock.callCount(), 0);
+  const put = await handleSpeakingFeedback(settings("PUT"));
+  assert.equal(put.status, 200);
+  assert.match(put.headers.get("set-cookie"), /Path=\/api\/speaking-feedback; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);
+  assert.deepEqual(await put.json(), { configured: true });
+  assert.deepEqual(await (await handleSpeakingFeedback(settings("GET"))).json(), { configured: true });
+  const remove = await handleSpeakingFeedback(settings("DELETE"));
+  assert.equal(remove.status, 200);
+  assert.match(remove.headers.get("set-cookie"), /Max-Age=0/);
+  assert.deepEqual(await remove.json(), { configured: false });
+  assert.equal(provider.mock.callCount(), 1);
+  provider.mock.mockImplementation(async () => new Response(null, { status: 400 }));
+  const denied = await handleSpeakingFeedback(settings("PUT"));
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get("set-cookie"), null);
 });
 
 test("speaking API sends audio and prompt once, removes unsupported quotations and returns a checked report", async (t) => {
@@ -122,31 +167,19 @@ test("speaking API sends audio and prompt once, removes unsupported quotations a
     { heard: "An invented sentence", better: "An alternative.", why: "Không có trong bản thu." },
   ];
   const provider = t.mock.method(globalThis, "fetch", async (url, init) => {
-    assert.equal(url, "https://api.openai.com/v1/chat/completions");
-    assert.equal(init.headers.Authorization, `Bearer ${testKey}`);
+    assert.equal(url, `${geminiModel}:generateContent`);
+    assert.equal(init.headers["x-goog-api-key"], testKey);
     const body = JSON.parse(init.body);
-    assert.equal(body.store, false);
-    assert.equal(body.model, "gpt-audio-1.5");
-    assert.deepEqual(body.modalities, ["text"]);
-    assert.equal(body.messages[1].content[1].type, "input_audio");
-    assert.equal(body.messages[1].content[1].input_audio.format, "wav");
-    assert.equal(body.tool_choice.function.name, "speaking_report");
-    return Response.json({
-      choices: [
-        {
-          message: {
-            tool_calls: [
-              {
-                function: {
-                  name: "speaking_report",
-                  arguments: JSON.stringify(report),
-                },
-              },
-            ],
-          },
-        },
-      ],
-    });
+    const [prompt, audio] = body.contents[0].parts;
+    assert.match(body.systemInstruction.parts[0].text, /intelligibility of pronunciation/);
+    assert.deepEqual(JSON.parse(prompt.text), { ...task, durationSeconds: 4 });
+    assert.equal(audio.inlineData.mimeType, "audio/wav");
+    assert.equal(Buffer.from(audio.inlineData.data, "base64").toString("ascii", 0, 4), "RIFF");
+    assert.equal(body.generationConfig.responseMimeType, "application/json");
+    assert.deepEqual(body.generationConfig.responseJsonSchema.properties.criteria.required,
+      speakingCriteria.map(([id]) => id));
+    assert.equal(JSON.stringify(body).includes(testKey), false);
+    return geminiResult(report);
   });
   const response = await handleSpeakingFeedback(request());
   assert.equal(response.status, 200);
@@ -166,22 +199,7 @@ test("provider quota and insufficient speech produce a recoverable status", asyn
   );
   assert.equal((await handleSpeakingFeedback(request())).status, 429);
   provider.mock.mockImplementation(async () =>
-    Response.json({
-      choices: [
-        {
-          message: {
-            tool_calls: [
-              {
-                function: {
-                  name: "speaking_report",
-                  arguments: JSON.stringify({ status: "insufficient" }),
-                },
-              },
-            ],
-          },
-        },
-      ],
-    }),
+    geminiResult({ status: "insufficient" }),
   );
   assert.equal((await handleSpeakingFeedback(request())).status, 422);
 });

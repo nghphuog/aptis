@@ -2696,7 +2696,7 @@ audio {
   background: var(--accent-softer);
 }
 .speaking-assessment h3,
-.speaking-grade-actions a {
+.gemini-settings-actions a {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -2712,7 +2712,11 @@ audio {
   gap: 9px;
   margin-top: 10px;
 }
-.speaking-grade-form .field-label {
+.gemini-settings {
+  display: grid;
+  gap: 7px;
+}
+.gemini-settings .field-label {
   margin: 0;
 }
 .speaking-key-input {
@@ -2730,7 +2734,11 @@ audio {
   width: 100%;
   min-height: 42px;
 }
-.speaking-grade-actions a {
+.gemini-settings-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gemini-settings-actions a {
   color: var(--accent-deep);
   font-size: 12px;
 }

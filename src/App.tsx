@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Headphones,
   House,
+  KeyRound,
   Leaf,
   Moon,
   Settings2,
@@ -27,6 +28,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -55,6 +57,7 @@ import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
 import { GameSoundContext, useGameAudio } from "./GameSound";
 import type { SpeakingFeedback } from "./speaking-feedback";
+import { geminiKeyStatus, OpenGeminiSettings } from "./speaking-client";
 
 const ProgressPage = lazy(() => import("./Progress"));
 const Relax = lazy(() => import("./Relax"));
@@ -95,15 +98,51 @@ function Settings({
   onUpdate,
   onClose,
   onPlacement,
+  focusGemini,
 }: {
   profile: Profile;
   onUpdate: (profile: Profile) => void;
   onClose: () => void;
   onPlacement: () => void;
+  focusGemini: boolean;
 }) {
   const [draft, setDraft] = useState(profile);
+  const keyId = useId();
+  const [key, setKey] = useState("");
+  const [configured, setConfigured] = useState<boolean>();
+  const [problem, setProblem] = useState("");
+  const [working, setWorking] = useState(false);
+  const readStatus = useRef<AbortController>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    readStatus.current = controller;
+    void geminiKeyStatus("GET", { signal: controller.signal })
+      .then(setConfigured)
+      .catch(() => {
+        if (!controller.signal.aborted) setConfigured(undefined);
+      });
+    return () => controller.abort();
+  }, []);
+
+  async function changeKey(method: "PUT" | "DELETE") {
+    readStatus.current?.abort();
+    setWorking(true);
+    setProblem("");
+    try {
+      setConfigured(await geminiKeyStatus(method, { key }));
+      setKey("");
+      return true;
+    } catch (cause) {
+      setProblem(cause instanceof Error ? cause.message : "Chưa cập nhật được khóa Gemini.");
+      return false;
+    } finally {
+      setWorking(false);
+    }
+  }
+
   return (
-    <Dialog title="Cài đặt học tập" onClose={onClose}>
+    <Dialog title="Cài đặt học tập" onClose={() => { if (!working) onClose(); }}>
       <p className="dialog-intro">Chọn một mục tiêu phù hợp với thời gian và nhịp học của bạn.</p>
       <fieldset className="settings-field">
         <legend>Cấp độ mục tiêu</legend>
@@ -120,7 +159,7 @@ function Settings({
             </button>
           ))}
         </div>
-        <button className="text-button settings-test" onClick={onPlacement}>
+        <button className="text-button settings-test" disabled={working} onClick={onPlacement}>
           Làm bài đánh giá theo kỹ năng <ArrowRight size={15} />
         </button>
       </fieldset>
@@ -174,15 +213,57 @@ function Settings({
           />
         </label>
       </div>
+      <fieldset className="settings-field gemini-settings" disabled={working}>
+        <legend>Gemini cho Speaking</legend>
+        <div className="between">
+          <label className="field-label" htmlFor={keyId}>Khóa Gemini API</label>
+          <span className="metadata" role="status">
+            {configured === true ? "Đã lưu khóa" : configured === false ? "Chưa thiết lập" : ""}
+          </span>
+        </div>
+        <div className="speaking-key-input">
+          <KeyRound size={17} aria-hidden="true" />
+          <input
+            id={keyId}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={512}
+            value={key}
+            onChange={(event) => { setKey(event.target.value); setProblem(""); }}
+            placeholder={configured ? "Nhập khóa mới để thay thế" : "Dán khóa từ Google AI Studio"}
+            autoFocus={focusGemini}
+            aria-describedby={`${keyId}-hint`}
+          />
+        </div>
+        <p className="metadata" id={`${keyId}-hint`}>
+          Khóa lưu trong trình duyệt này tối đa 30 ngày. Khi bấm chấm, Bloom gửi bản thu và đề tới
+          Google. Với gói miễn phí, Google có thể dùng dữ liệu gửi lên để cải thiện dịch vụ.
+        </p>
+        <div className="between gemini-settings-actions">
+          <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">
+            Lấy khóa Gemini API <ExternalLink size={13} aria-hidden="true" />
+          </a>
+          {configured && (
+            <button type="button" className="text-button" onClick={() => void changeKey("DELETE")}>
+              Xóa khóa
+            </button>
+          )}
+        </div>
+        {problem && <p role="alert" className="error-text">{problem}</p>}
+      </fieldset>
       <div className="end">
         <button
           className="button button-primary"
-          onClick={() => {
+          type="button"
+          disabled={working}
+          onClick={async () => {
+            if (key.trim() && !(await changeKey("PUT"))) return;
             onUpdate(draft);
             onClose();
           }}
         >
-          <Check size={17} /> Lưu cài đặt
+          <Check size={17} /> {working ? "Đang cập nhật…" : "Lưu cài đặt"}
         </button>
       </div>
     </Dialog>
@@ -378,7 +459,8 @@ export default function App() {
   const [studyRun, setStudyRun] = useState(0);
   const [mockIndex, setMockIndex] = useState<number>();
   const [focus, setFocus] = useState(false);
-  const [settings, setSettings] = useState(false);
+  const [settings, setSettings] = useState<boolean | "gemini">(false);
+  const openGeminiSettings = useCallback(() => setSettings("gemini"), []);
   const [showEffects, setShowEffects] = useState(false);
   const [breakMode, setBreakMode] = useState<BreakMode>();
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
@@ -864,7 +946,7 @@ export default function App() {
           </Suspense>
           {!activity && (
             <footer className="footer">
-              <ShieldCheck size={15} /> Dữ liệu học tập chỉ được lưu trên thiết bị của bạn.
+              <ShieldCheck size={15} /> Bloom lưu tiến độ học trên thiết bị của bạn.
             </footer>
           )}
         </main>
@@ -872,6 +954,7 @@ export default function App() {
       {settings && (
         <Settings
           profile={profile}
+          focusGemini={settings === "gemini"}
           onUpdate={updateProfile}
           onClose={() => setSettings(false)}
           onPlacement={() => start({ type: "placement" }, "hom-nay")}
@@ -937,5 +1020,9 @@ export default function App() {
       )}
     </div>
   );
-  return <GameSoundContext.Provider value={play}>{shell}</GameSoundContext.Provider>;
+  return (
+    <GameSoundContext.Provider value={play}>
+      <OpenGeminiSettings.Provider value={openGeminiSettings}>{shell}</OpenGeminiSettings.Provider>
+    </GameSoundContext.Provider>
+  );
 }

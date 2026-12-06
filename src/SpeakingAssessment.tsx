@@ -1,6 +1,7 @@
-import { AudioLines, ClipboardCheck, ExternalLink, KeyRound, LoaderCircle, Play } from "lucide-react";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { AudioLines, ClipboardCheck, LoaderCircle, Play, Settings2 } from "lucide-react";
+import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import { prepareSpeakingAudio } from "./speaking-audio";
+import { geminiKeyStatus, OpenGeminiSettings, speakingFeedbackUrl } from "./speaking-client";
 import {
   asRecord,
   isSpeakingFeedback,
@@ -9,8 +10,6 @@ import {
   type SpeakingFeedback,
   type SpeakingTaskContext,
 } from "./speaking-feedback";
-
-let tabKey = "";
 
 function timestamp(second: number) {
   return `${Math.floor(second / 60)}:${String(Math.floor(second % 60)).padStart(2, "0")}`;
@@ -115,11 +114,9 @@ export default function SpeakingAssessment({
   report?: SpeakingFeedback;
   onReport: (value: SpeakingFeedback) => void;
 }) {
-  const keyId = useId();
+  const openGeminiSettings = useContext(OpenGeminiSettings);
   const pending = useRef<AbortController>(null);
   const prepared = useRef<Promise<Awaited<ReturnType<typeof prepareSpeakingAudio>>> | null>(null);
-  const [key, setKey] = useState("");
-  const [usingTabKey, setUsingTabKey] = useState(Boolean(tabKey));
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState<"local" | "grade">();
   const [stats, setStats] = useState<{ seconds: number; gaps: number }>();
@@ -128,16 +125,16 @@ export default function SpeakingAssessment({
   useEffect(() => () => pending.current?.abort(), []);
   async function run(kind: "local" | "grade") {
     if (pending.current) return;
-    const entered = key.trim() || (usingTabKey ? tabKey : "");
-    if (kind === "grade" && !/^sk-[A-Za-z0-9_-]{16,300}$/.test(entered)) {
-      setNotice("Nhập khóa OpenAI API hợp lệ để chấm.");
-      return;
-    }
     const controller = new AbortController();
     pending.current = controller;
     setNotice("");
     setBusy(kind);
     try {
+      if (kind === "grade" && !(await geminiKeyStatus("GET", { signal: controller.signal }))) {
+        setNotice("Thêm khóa Gemini API trong Cài đặt để chấm.");
+        return;
+      }
+      if (controller.signal.aborted) return;
       prepared.current ??= prepareSpeakingAudio(audio).catch((cause) => {
         prepared.current = null;
         throw cause;
@@ -149,18 +146,13 @@ export default function SpeakingAssessment({
       const payload = new FormData();
       payload.append("audio", result.wav, "speaking.wav");
       payload.append("task", JSON.stringify(task));
-      const response = await fetch(`${import.meta.env.BASE_URL}api/speaking-feedback`, {
+      const response = await fetch(speakingFeedbackUrl, {
         method: "POST",
-        headers: { Authorization: `Bearer ${entered}` },
         body: payload,
         signal: controller.signal,
       });
       const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          if (tabKey === entered) tabKey = "";
-          setUsingTabKey(false);
-        }
         const problem = asRecord(data)?.error;
         throw new Error(
           typeof problem === "string" ? problem : "Không kết nối được dịch vụ chấm Speaking.",
@@ -168,9 +160,6 @@ export default function SpeakingAssessment({
       }
       if (!isSpeakingFeedback(data)) throw new Error("Báo cáo trả về chưa đúng định dạng.");
       if (controller.signal.aborted) return;
-      tabKey = entered;
-      setKey("");
-      setUsingTabKey(true);
       onReport(data);
       setShowForm(false);
     } catch (cause) {
@@ -221,20 +210,6 @@ export default function SpeakingAssessment({
             >
               <AudioLines size={16} aria-hidden="true" /> Kiểm tra bản thu trên máy
             </button>
-            {usingTabKey && (
-              <button
-                type="button"
-                className="text-button"
-                disabled={!!busy}
-                onClick={() => {
-                  tabKey = "";
-                  setUsingTabKey(false);
-                  setKey("");
-                }}
-              >
-                Xóa khóa khỏi tab
-              </button>
-            )}
           </div>
           {stats && (
             <p className="metadata" role="status">
@@ -242,31 +217,19 @@ export default function SpeakingAssessment({
               là số đo âm lượng của bản ghi.
             </p>
           )}
-          <label className="field-label" htmlFor={keyId}>
-            Khóa OpenAI API
-          </label>
-          <div className="speaking-key-input">
-            <KeyRound size={17} aria-hidden="true" />
-            <input
-              id={keyId}
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={303}
-              placeholder={usingTabKey ? "Đang dùng khóa đã nhập trong tab" : "sk-…"}
-              value={key}
-              onChange={(event) => setKey(event.target.value)}
-              disabled={!!busy}
-            />
-          </div>
           <p className="metadata">
-            Khi bấm chấm, bản thu và đề được gửi đến OpenAI qua máy chủ Bloom. Khóa chỉ giữ trong
-            tab. Lượt chấm dùng hạn mức và chi phí API của bạn.
+            Khi bấm chấm, bản thu và đề được gửi tới Google Gemini. Lượt chấm dùng hạn mức API
+            của bạn.
           </p>
-          <div className="between speaking-grade-actions">
-            <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">
-              Lấy khóa OpenAI API <ExternalLink size={13} aria-hidden="true" />
-            </a>
+          <div className="between">
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => { setNotice(""); openGeminiSettings(); }}
+              disabled={!!busy}
+            >
+              <Settings2 size={15} aria-hidden="true" /> Cài đặt khóa Gemini
+            </button>
             <button
               type="button"
               className="button button-primary"
@@ -274,7 +237,7 @@ export default function SpeakingAssessment({
               onClick={() => void run("grade")}
             >
               {busy === "grade" && <LoaderCircle size={16} aria-hidden="true" />}
-              {busy === "grade" ? "Đang chấm…" : "Chấm Speaking bằng AI"}
+              {busy === "grade" ? "Đang chấm…" : "Chấm Speaking bằng Gemini"}
             </button>
           </div>
           {notice && (
