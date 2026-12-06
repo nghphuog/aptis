@@ -193,7 +193,7 @@ function Quiz({
     });
   }
   return (
-    <div className="quiz" ref={quizRef}>
+    <div className="quiz" ref={quizRef} data-game-quiet={question.audioId ? "" : undefined}>
       <div className="between quiz-meta">
         <span className="quiz-position">Câu {index + 1} / {questions.length}</span>
         <span className="quiz-category">
@@ -339,6 +339,7 @@ function Quiz({
         <button
           className="button button-primary"
           disabled={!headingMatch && (picked === undefined || picked < 0)}
+          data-game-silent={(guided && !reviewed) || (last && missing === -1) ? "" : undefined}
           onClick={advance}
         >
           {guided && !reviewed ? "Kiểm tra" : last ? (missing === -1 ? finishLabel : "Đến câu chưa trả lời") : "Tiếp theo"}{" "}
@@ -1395,6 +1396,7 @@ export default function Study({
   onSeen,
   onNextPractice,
   onReview,
+  gameMode,
 }: {
   activity: Activity;
   target: Level;
@@ -1410,6 +1412,7 @@ export default function Study({
   onSeen: (key: string) => void;
   onNextPractice: (replay?: boolean) => void;
   onReview: () => void;
+  gameMode: boolean;
 }) {
   const [start] = useState(Date.now);
   const savedAt = useRef(start);
@@ -1506,6 +1509,7 @@ export default function Study({
         </div>
       </div>
       <header className="page-heading study-heading">
+        {gameMode && <span className="game-avatar game-study-avatar" aria-hidden="true" />}
         <span className="eyebrow">{context}</span>
         <h1>{title}</h1>
         {mock && (

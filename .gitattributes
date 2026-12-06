@@ -151,3 +151,5 @@
 /public/images/bike-repair-speaking.webp -filter -diff -merge -text
 /public/images/bloom-focus.webp -filter -diff -merge -text
 /public/effects/bloom-spark.webp -filter -diff -merge -text
+/public/game/*.webp -filter -diff -merge -text
+/public/game/*.mp3 -filter -diff -merge -text

@@ -175,7 +175,7 @@ export default function Dashboard({
           <time className="today-date" dateTime={today}>
             <CalendarDays size={15} aria-hidden="true" /> {dayLabel.format(now)}
           </time>
-          <h1>Hôm nay học gì?</h1>
+          <h1>{profile.gameMode ? "Hành trình Aptis" : "Hôm nay học gì?"}</h1>
         </div>
         <button className="button button-secondary today-level" type="button" onClick={onSettings}>
           <Target size={17} aria-hidden="true" /> Aptis {profile.level}
@@ -185,16 +185,31 @@ export default function Dashboard({
 
       <div className="today-overview">
         <section className="focus-card" aria-labelledby="focus-title">
-          <div className="focus-art">
-            <img src={focusImage} alt="" width="1120" height="747" fetchPriority="high" />
-          </div>
+          {profile.gameMode ? (
+            <div className="game-landscape" aria-hidden="true">
+              <span className="game-grove" />
+            </div>
+          ) : (
+            <div className="focus-art">
+              <img src={focusImage} alt="" width="1120" height="747" fetchPriority="high" />
+            </div>
+          )}
           <div className="focus-content">
             <span className="focus-label">
               <Zap size={15} aria-hidden="true" /> Aptis · {profile.level}
             </span>
             <h2 id="focus-title">
-              Luyện nhanh
-              <br className="focus-title-break" /> mỗi ngày
+              {profile.gameMode ? (
+                <>
+                  Rừng
+                  <br /> Tri Thức
+                </>
+              ) : (
+                <>
+                  Luyện nhanh
+                  <br /> mỗi ngày
+                </>
+              )}
             </h2>
             <p>Ngữ pháp & từ vựng, Đọc và Nghe.</p>
             <div className="focus-actions">
@@ -229,7 +244,11 @@ export default function Dashboard({
             </span>
           </div>
           <div className="surface today-lesson">
-            <img src={deskImage} alt="" width="1280" height="853" loading="lazy" />
+            {profile.gameMode ? (
+              <div className="game-lesson-art" aria-hidden="true" />
+            ) : (
+              <img src={deskImage} alt="" width="1280" height="853" loading="lazy" />
+            )}
             <div className="today-lesson-copy">
               <div className="today-lesson-meta">
                 <span>{incomplete < 0 ? "Ôn lại" : `Bài ${day + 1}`}</span>

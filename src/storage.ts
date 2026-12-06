@@ -17,6 +17,8 @@ export type Profile = {
   minutes: 15 | 20 | 30;
   theme: "light" | "night";
   motion: boolean;
+  gameMode?: boolean;
+  gameSound?: boolean;
 };
 
 export type Attempt = {
@@ -206,7 +208,9 @@ function isProfile(value: unknown): value is Profile {
       validLevel(value.placement)) &&
     (value.minutes === 15 || value.minutes === 20 || value.minutes === 30) &&
     (value.theme === "light" || value.theme === "night") &&
-    typeof value.motion === "boolean"
+    typeof value.motion === "boolean" &&
+    (value.gameMode === undefined || typeof value.gameMode === "boolean") &&
+    (value.gameSound === undefined || typeof value.gameSound === "boolean")
   );
 }
 

@@ -6,6 +6,7 @@ import {
   ChartNoAxesColumnIncreasing,
   Check,
   ChevronRight,
+  Gamepad2,
   GraduationCap,
   House,
   Leaf,
@@ -15,9 +16,20 @@ import {
   Sparkles,
   Sun,
   Target,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { levels, skills, type Level, type Skill } from "./content";
 import type { BreakMode } from "./Relax";
 import type { Activity, Result } from "./Study";
@@ -39,6 +51,7 @@ import { Dialog, IconBox } from "./ui";
 import Dashboard from "./Dashboard";
 import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
+import { GameSoundContext, useGameAudio } from "./GameSound";
 
 const ProgressPage = lazy(() => import("./Progress"));
 const Relax = lazy(() => import("./Relax"));
@@ -125,6 +138,17 @@ function Settings({
       <div className="settings-toggles">
         <label>
           <span>
+            <Gamepad2 size={17} /> Game mode
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={Boolean(draft.gameMode)}
+            onChange={(e) => setDraft({ ...draft, gameMode: e.target.checked })}
+          />
+        </label>
+        <label>
+          <span>
             <Moon size={17} /> Giao diện ban đêm
           </span>
           <input
@@ -183,8 +207,12 @@ function Sidebar({
         }}
         aria-label="Bloom English – Hôm nay"
       >
-        <img className="brand-mark" src={logo} width="42" height="42" alt="" />
-        <strong>Bloom English</strong>
+        {profile.gameMode ? (
+          <span className="brand-mark game-avatar" aria-hidden="true" />
+        ) : (
+          <img className="brand-mark" src={logo} width="42" height="42" alt="" />
+        )}
+        <strong>{profile.gameMode ? "Bloom Quest" : "Bloom English"}</strong>
       </a>
       <div className="nav-group">
         <nav aria-label="Điều hướng chính">
@@ -253,7 +281,9 @@ function Sections({
       <div className="surface level-panel">
         <div>
           <h2>Cấp độ luyện tập</h2>
-          <p>Mục tiêu của bạn là <strong>Aptis {level}</strong>.</p>
+          <p>
+            Mục tiêu của bạn là <strong>Aptis {level}</strong>.
+          </p>
         </div>
         <div className="level-tabs" role="group" aria-label="Cấp độ luyện tập">
           {levels.map((item) => (
@@ -273,15 +303,25 @@ function Sections({
       <section className="dashboard-section" aria-labelledby="section-skills">
         <div className="section-heading">
           <h2 id="section-skills">Luyện theo kỹ năng · {selected}</h2>
-          <button className="button button-secondary" type="button" onClick={() => onQuick(selected)}>
+          <button
+            className="button button-secondary"
+            type="button"
+            onClick={() => onQuick(selected)}
+          >
             <Sparkles size={17} aria-hidden="true" /> Luyện nhanh
           </button>
         </div>
-        <SectionCards level={selected} seen={seen} onChoose={(skill) => onChoose(skill, selected)} />
+        <SectionCards
+          level={selected}
+          seen={seen}
+          onChoose={(skill) => onChoose(skill, selected)}
+        />
       </section>
       <section className="surface mock-card" aria-labelledby="mock-title">
         <div className="mock-panel">
-          <IconBox tone="sage"><GraduationCap size={23} /></IconBox>
+          <IconBox tone="sage">
+            <GraduationCap size={23} />
+          </IconBox>
           <div>
             <h2 id="mock-title">Đề mô phỏng Aptis General</h2>
             <p>5 hợp phần · Bộ câu hỏi cố định · Phối hợp mức B1–C1</p>
@@ -321,6 +361,15 @@ export default function App() {
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
   const [busy, setBusy] = useState(false);
   const [backup, setBackup] = useState<{ profile: Profile; progress: Progress }>();
+  const gameMode = Boolean(profile.gameMode);
+  const gameSound = gameMode && Boolean(profile.gameSound);
+  const quiet =
+    activity?.type === "speaking" ||
+    activity?.type === "listening" ||
+    activity?.type === "placement" ||
+    (!!activity && "format" in activity && activity.format === "mock");
+  const gameHome = view === "hom-nay" && !activity && !settings && !breakMode && !backup;
+  const { play, unlock, startMusic } = useGameAudio(gameSound, quiet, gameHome);
 
   useEffect(() => {
     let active = true;
@@ -374,9 +423,9 @@ export default function App() {
 
   const seen = useMemo(() => learningHistory(progress), [progress]);
   const markSeen = useCallback((key: string) => {
-    setProgress((current) => current.seen?.includes(key)
-      ? current
-      : { ...current, seen: [...(current.seen ?? []), key] });
+    setProgress((current) =>
+      current.seen?.includes(key) ? current : { ...current, seen: [...(current.seen ?? []), key] },
+    );
   }, []);
 
   const pageName = nav.find((item) => item.id === view)!.label;
@@ -440,6 +489,7 @@ export default function App() {
   }
   function saveResult(result: Result, seconds: number) {
     if (!activity) return;
+    play("finish");
     const date = new Date();
     const attempt: Attempt = {
       ...result,
@@ -454,10 +504,12 @@ export default function App() {
       ...("format" in activity && activity.format === "mock" ? { mock: true } : {}),
     };
     setProgress((current) => {
-      const review = new Map(current.review.map((item) => {
-        const key = questionKey(item.question);
-        return [key, { ...item, key }];
-      }));
+      const review = new Map(
+        current.review.map((item) => {
+          const key = questionKey(item.question);
+          return [key, { ...item, key }];
+        }),
+      );
       for (const { question, selected } of result.answers ?? []) {
         if (selected !== question.correct) {
           const key = questionKey(question);
@@ -555,11 +607,21 @@ export default function App() {
     );
   }
 
-  return (
+  function playInterfaceSound(event: MouseEvent<HTMLDivElement>) {
+    if (!(event.target instanceof Element)) return;
+    const control = event.target.closest("button:not(:disabled), a[href], summary");
+    if (!control || control.hasAttribute("data-game-silent")) return;
+    if (gameHome) startMusic();
+    play("tap", control);
+  }
+
+  const shell = (
     <div
       className={`app-shell ${focus ? "focus-mode" : ""}`}
       data-theme={profile.theme}
       data-motion={profile.motion ? "on" : "off"}
+      data-game={gameMode ? "on" : "off"}
+      onClickCapture={gameSound ? playInterfaceSound : undefined}
     >
       <a
         className="skip-link"
@@ -592,10 +654,47 @@ export default function App() {
                 go("hom-nay");
               }}
             >
-              <img className="brand-mark" src={logo} width="36" height="36" alt="" />
-              <strong>Bloom English</strong>
+              {gameMode ? (
+                <span className="brand-mark game-avatar" aria-hidden="true" />
+              ) : (
+                <img className="brand-mark" src={logo} width="36" height="36" alt="" />
+              )}
+              <strong>{gameMode ? "Bloom Quest" : "Bloom English"}</strong>
             </a>
             <div className="topbar-actions">
+              <button
+                type="button"
+                className="button game-toggle"
+                title={gameMode ? "Thoát Game mode" : "Bật Game mode"}
+                aria-label="Game mode"
+                aria-pressed={gameMode}
+                data-game-silent=""
+                onClick={() => updateProfile({ ...profile, gameMode: !gameMode })}
+              >
+                <Gamepad2 size={19} aria-hidden="true" />
+                <span className="game-toggle-label">
+                  Game<span className="game-toggle-tail"> mode</span>
+                </span>
+              </button>
+              {gameMode && (
+                <button
+                  type="button"
+                  className="icon-button game-audio-control"
+                  title={gameSound ? "Tắt âm thanh game" : "Bật âm thanh game"}
+                  aria-label="Âm thanh game"
+                  aria-pressed={gameSound}
+                  data-game-silent=""
+                  onClick={() => {
+                    if (!gameSound && !quiet) {
+                      unlock();
+                      if (gameHome) startMusic();
+                    }
+                    updateProfile({ ...profile, gameSound: !gameSound });
+                  }}
+                >
+                  {gameSound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-button motion-control"
@@ -606,25 +705,27 @@ export default function App() {
               >
                 <Sparkles size={18} strokeWidth={1.75} />
               </button>
-              <button
-                className="icon-button theme-control"
-                title={profile.theme === "night" ? "Bật giao diện sáng" : "Bật giao diện ban đêm"}
-                aria-label={
-                  profile.theme === "night" ? "Bật giao diện sáng" : "Bật giao diện ban đêm"
-                }
-                onClick={() =>
-                  updateProfile({
-                    ...profile,
-                    theme: profile.theme === "night" ? "light" : "night",
-                  })
-                }
-              >
-                {profile.theme === "night" ? (
-                  <Sun size={19} />
-                ) : (
-                  <Moon size={19} strokeWidth={1.75} />
-                )}
-              </button>
+              {!gameMode && (
+                <button
+                  className="icon-button theme-control"
+                  title={profile.theme === "night" ? "Bật giao diện sáng" : "Bật giao diện ban đêm"}
+                  aria-label={
+                    profile.theme === "night" ? "Bật giao diện sáng" : "Bật giao diện ban đêm"
+                  }
+                  onClick={() =>
+                    updateProfile({
+                      ...profile,
+                      theme: profile.theme === "night" ? "light" : "night",
+                    })
+                  }
+                >
+                  {profile.theme === "night" ? (
+                    <Sun size={19} />
+                  ) : (
+                    <Moon size={19} strokeWidth={1.75} />
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 className="icon-button topbar-settings"
@@ -637,7 +738,11 @@ export default function App() {
             </div>
           </div>
         </header>
-        <main className={activity ? "main-content study-content" : "main-content"} id="main-content" tabIndex={-1}>
+        <main
+          className={activity ? "main-content study-content" : "main-content"}
+          id="main-content"
+          tabIndex={-1}
+        >
           <Suspense
             fallback={
               <p role="status" className="loading-state">
@@ -662,6 +767,7 @@ export default function App() {
                 onNextPractice={nextPractice}
                 seen={seen}
                 onSeen={markSeen}
+                gameMode={gameMode}
               />
             ) : view === "hom-nay" ? (
               <Dashboard
@@ -676,7 +782,9 @@ export default function App() {
                 onSections={() => go("luyen-section")}
                 onChoose={(skill) => start({ type: skill, level: profile.level }, "luyen-section")}
                 onSettings={() => setSettings(true)}
-                onTopic={(theoryId) => start({ type: "mixed", level: profile.level, theoryId, size: 6 })}
+                onTopic={(theoryId) =>
+                  start({ type: "mixed", level: profile.level, theoryId, size: 6 })
+                }
                 onBreak={() => setBreakMode("breathing")}
               />
             ) : view === "luyen-section" ? (
@@ -788,4 +896,5 @@ export default function App() {
       )}
     </div>
   );
+  return <GameSoundContext.Provider value={play}>{shell}</GameSoundContext.Provider>;
 }

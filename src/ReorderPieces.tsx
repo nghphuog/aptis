@@ -1,5 +1,6 @@
 import { GripVertical, X } from "lucide-react";
 import { useRef, useState, type PointerEvent } from "react";
+import { useGameSound } from "./GameSound";
 
 type Drag = { item: number; pointer: number; x: number; y: number; zone?: string; over?: number };
 
@@ -18,6 +19,7 @@ export default function ReorderPieces({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag>();
+  const play = useGameSound();
   function target(x: number, y: number) {
     const hit = document.elementFromPoint(x, y);
     const zone = hit?.closest<HTMLElement>("[data-order-zone]");
@@ -48,6 +50,9 @@ export default function ReorderPieces({
     if (zone === "arranged") {
       const position = over === undefined ? -1 : next.indexOf(over);
       next.splice(position < 0 ? next.length : position, 0, drag.item);
+    }
+    if (next.length !== order.length || next.some((item, index) => item !== order[index])) {
+      play("drop", event.currentTarget);
     }
     onChange(next);
   }

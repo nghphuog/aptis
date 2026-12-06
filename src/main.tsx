@@ -5,6 +5,7 @@ import '@fontsource-variable/bricolage-grotesque'
 import './index.css'
 import './dashboard.css'
 import './feedback.css'
+import './game.css'
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
