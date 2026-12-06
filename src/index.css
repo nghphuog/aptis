@@ -2687,3 +2687,104 @@ audio {
     min-height: 44px;
   }
 }
+
+.speaking-assessment {
+  margin-block: 14px;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--accent-softer);
+}
+.speaking-assessment h3,
+.speaking-grade-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.speaking-assessment header,
+.speaking-grade-form .between {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.speaking-grade-form,
+.speaking-report {
+  display: grid;
+  gap: 9px;
+  margin-top: 10px;
+}
+.speaking-grade-form .field-label {
+  margin: 0;
+}
+.speaking-key-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.speaking-key-input input {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+}
+.speaking-grade-actions a {
+  color: var(--accent-deep);
+  font-size: 12px;
+}
+.speaking-score-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.speaking-score-summary .metadata {
+  display: block;
+}
+.speaking-score {
+  display: block;
+  color: var(--accent-deep);
+  font: 700 clamp(21px, 4vw, 30px)/1.15 var(--heading);
+}
+.speaking-criteria {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 6px;
+}
+.speaking-criteria .answer-detail,
+.speaking-assessment .transcript {
+  background: var(--surface);
+}
+.speaking-criteria summary .tag {
+  margin-left: auto;
+}
+.speaking-criteria blockquote {
+  margin-block: 5px;
+  padding-inline-start: 9px;
+  border-inline-start: 2px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+.speaking-corrections {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.speaking-corrections li {
+  display: grid;
+}
+.speaking-corrections small {
+  color: var(--muted);
+}
+@media (max-width: 540px) {
+  .speaking-criteria {
+    grid-template-columns: 1fr;
+  }
+}

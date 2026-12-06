@@ -20,11 +20,15 @@ import AssessmentReport from "./AssessmentReport";
 import SkillInsights from "./SkillInsights";
 import { TheoryLink } from "./Knowledge";
 import { questionTheory } from "./knowledge-data";
+import SpeakingAssessment from "./SpeakingAssessment";
+import { savedSpeakingTask } from "./speaking-task";
+import { speakingTotal, type SpeakingFeedback } from "./speaking-feedback";
 import {
   dayKey,
   offsetDay,
   streak,
   type Progress as LearningProgress,
+  type Attempt,
   type ReviewItem,
 } from "./storage";
 import { IconBox, skillIcons } from "./ui";
@@ -196,10 +200,42 @@ function formatDay(date: string) {
   );
 }
 
+function SavedSpeakingRecording({ attempt, onReport }: {
+  attempt: Attempt;
+  onReport: (id: string, value: SpeakingFeedback) => void;
+}) {
+  const player = useRef<HTMLAudioElement>(null);
+  if (!attempt.audio) return null;
+  const task = savedSpeakingTask(attempt);
+  return (
+    <>
+      <AudioPlayback blob={attempt.audio} ref={player} />
+      {task && (
+        <SpeakingAssessment
+          audio={attempt.audio}
+          player={player}
+          task={task}
+          report={attempt.speakingFeedback}
+          onReport={(value) => onReport(attempt.id, value)}
+        />
+      )}
+    </>
+  );
+}
+
+function attemptSummary(attempt: Attempt) {
+  if (attempt.speakingFeedback) {
+    const score = speakingTotal(attempt.speakingFeedback);
+    return score === undefined ? "Có nhận xét Nói" : `Speaking ${score}/100`;
+  }
+  return attempt.total ? `${attempt.score}/${attempt.total}` : "Đã lưu";
+}
+
 export default function Progress({
   progress,
   level,
   onAssessment,
+  onSpeakingFeedback,
   onPractice,
   onLesson,
   onReview,
@@ -211,6 +247,7 @@ export default function Progress({
   progress: LearningProgress;
   level: Level;
   onAssessment: () => void;
+  onSpeakingFeedback: (id: string, value: SpeakingFeedback) => void;
   onPractice: (skill: Skill, level: Level) => void;
   onLesson: (day: number) => void;
   onReview: (item: ReviewItem) => void;
@@ -420,7 +457,7 @@ export default function Progress({
                         </p>
                       </div>
                       <span className="history-score">
-                        {attempt.total ? `${attempt.score}/${attempt.total}` : "Đã lưu"}
+                        {attemptSummary(attempt)}
                       </span>
                       <ChevronRight className="detail-chevron" size={16} />
                     </summary>
@@ -443,7 +480,7 @@ export default function Progress({
                       {attempt.checklist && (
                         <p>Tự đánh giá: {attempt.checklist.join(", ") || "Chưa chọn tiêu chí"}</p>
                       )}
-                      {attempt.audio && <AudioPlayback blob={attempt.audio} />}
+                      {attempt.audio && <SavedSpeakingRecording attempt={attempt} onReport={onSpeakingFeedback} />}
                       {attempt.answers && <AnswerSummary answers={attempt.answers} />}
                     </div>
                   </details>

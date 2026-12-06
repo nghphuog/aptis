@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+import { createServer } from "vite";
+
+const server = await createServer({
+  configFile: false,
+  appType: "custom",
+  server: { middlewareMode: true, ws: false },
+});
+after(() => server.close());
+const { handleSpeakingFeedback } = await server.ssrLoadModule("/api/speaking-feedback.ts");
+const { speakingCriteria, speakingTotal, isSpeakingFeedback } = await server.ssrLoadModule(
+  "/src/speaking-feedback.ts",
+);
+const { defaultProfile, emptyProgress, readBackup } = await server.ssrLoadModule("/src/storage.ts");
+
+const task = { prompt: "Explain a habit you changed.", level: "B2" };
+const testKey = "sk-fixture-only-for-local-test";
+const sample = () => ({
+  version: 1,
+  duration: 4,
+  status: "assessed",
+  transcript: "I changed my routine. Now I walk to work.",
+  priority: "Nói thêm lý do cụ thể.",
+  criteria: Object.fromEntries(
+    speakingCriteria.map(([id]) => [
+      id,
+      {
+        score: 3,
+        quote: "I changed my routine",
+        feedback: "Ý chính rõ.",
+        drill: "Nói thêm một ví dụ.",
+        second: 0,
+      },
+    ]),
+  ),
+  corrections: [],
+});
+
+function wave(seconds) {
+  const samples = Math.round(seconds * 16_000);
+  const data = Buffer.alloc(44 + samples * 2);
+  data.write("RIFF", 0);
+  data.writeUInt32LE(data.length - 8, 4);
+  data.write("WAVEfmt ", 8);
+  data.writeUInt32LE(16, 16);
+  data.writeUInt16LE(1, 20);
+  data.writeUInt16LE(1, 22);
+  data.writeUInt32LE(16000, 24);
+  data.writeUInt32LE(32000, 28);
+  data.writeUInt16LE(2, 32);
+  data.writeUInt16LE(16, 34);
+  data.write("data", 36);
+  data.writeUInt32LE(data.length - 44, 40);
+  return new Blob([data], { type: "audio/wav" });
+}
+
+function request(audio = wave(4), authorization = `Bearer ${testKey}`) {
+  const form = new FormData();
+  form.set("task", JSON.stringify(task));
+  form.set("audio", audio, "test.wav");
+  return new Request("http://localhost/api/speaking-feedback", {
+    method: "POST",
+    headers: { authorization },
+    body: form,
+  });
+}
+
+test("speaking scores require evidence in each of six criteria", () => {
+  const report = sample();
+  assert.ok(isSpeakingFeedback(report));
+  assert.equal(speakingTotal(report), 75);
+  report.criteria.pronunciation.score = null;
+  assert.equal(speakingTotal(report), undefined);
+  report.criteria.fluency.second = 5;
+  assert.equal(isSpeakingFeedback(report), false);
+});
+
+test("speaking endpoint rejects invalid method, credentials or duration before any provider request", async (t) => {
+  const provider = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("Unexpected provider request");
+  });
+  assert.equal(
+    (await handleSpeakingFeedback(new Request("http://localhost/api/speaking-feedback"))).status,
+    405,
+  );
+  assert.equal((await handleSpeakingFeedback(request(wave(4), ""))).status, 401);
+  assert.equal((await handleSpeakingFeedback(request(wave(1)))).status, 422);
+  assert.equal(provider.mock.callCount(), 0);
+});
+
+test("speaking API sends audio and prompt once, removes unsupported quotations and returns a checked report", async (t) => {
+  const report = sample();
+  report.criteria.task.quote = "An invented sentence";
+  report.corrections = [
+    { heard: "I changed my routine", better: "I changed my morning routine.", why: "Cụ thể hơn." },
+    { heard: "An invented sentence", better: "An alternative.", why: "Không có trong bản thu." },
+  ];
+  const provider = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, "https://api.openai.com/v1/chat/completions");
+    assert.equal(init.headers.Authorization, `Bearer ${testKey}`);
+    const body = JSON.parse(init.body);
+    assert.equal(body.store, false);
+    assert.equal(body.model, "gpt-audio-1.5");
+    assert.deepEqual(body.modalities, ["text"]);
+    assert.equal(body.messages[1].content[1].type, "input_audio");
+    assert.equal(body.messages[1].content[1].input_audio.format, "wav");
+    assert.equal(body.tool_choice.function.name, "speaking_report");
+    return Response.json({
+      choices: [
+        {
+          message: {
+            tool_calls: [
+              {
+                function: {
+                  name: "speaking_report",
+                  arguments: JSON.stringify(report),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+  const response = await handleSpeakingFeedback(request());
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+  const grade = await response.json();
+  assert.equal(grade.criteria.task.quote, "");
+  assert.equal(grade.corrections.length, 1);
+  assert.equal(speakingTotal(grade), 75);
+  assert.equal(provider.mock.callCount(), 1);
+});
+
+test("provider quota and insufficient speech produce a recoverable status", async (t) => {
+  const provider = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 429 }),
+  );
+  assert.equal((await handleSpeakingFeedback(request())).status, 429);
+  provider.mock.mockImplementation(async () =>
+    Response.json({
+      choices: [
+        {
+          message: {
+            tool_calls: [
+              {
+                function: {
+                  name: "speaking_report",
+                  arguments: JSON.stringify({ status: "insufficient" }),
+                },
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal((await handleSpeakingFeedback(request())).status, 422);
+});
+
+test("speaking reports restore with audio in existing backup format", async () => {
+  const progress = {
+    ...emptyProgress,
+    attempts: [
+      {
+        id: "speaking-fixture",
+        title: "Habits",
+        type: "speaking",
+        level: "B2",
+        date: "2026-12-06T12:00:00Z",
+        seconds: 20,
+        audio: "data:audio/wav;base64,UklGRg==",
+        speakingTask: task,
+        speakingFeedback: sample(),
+      },
+    ],
+  };
+  const file = new File(
+    [JSON.stringify({ version: 1, profile: defaultProfile, progress })],
+    "backup.json",
+  );
+  const restored = await readBackup(file);
+  const attempt = restored.progress.attempts[0];
+  assert.equal(attempt.audio.type, "audio/wav");
+  assert.equal(attempt.speakingTask.prompt, task.prompt);
+  assert.equal(speakingTotal(attempt.speakingFeedback), 75);
+});

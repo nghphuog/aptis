@@ -54,6 +54,7 @@ import Dashboard from "./Dashboard";
 import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
 import { GameSoundContext, useGameAudio } from "./GameSound";
+import type { SpeakingFeedback } from "./speaking-feedback";
 
 const ProgressPage = lazy(() => import("./Progress"));
 const Relax = lazy(() => import("./Relax"));
@@ -548,6 +549,13 @@ export default function App() {
             : current.days,
       };
     });
+    return attempt.id;
+  }
+  function saveSpeakingFeedback(attemptId: string, speakingFeedback: SpeakingFeedback) {
+    setProgress((current) => ({
+      ...current,
+      attempts: current.attempts.map((attempt) => attempt.id === attemptId ? { ...attempt, speakingFeedback } : attempt),
+    }));
   }
   function reviewItem(item: ReviewItem) {
     setProgress((current) => ({
@@ -782,6 +790,7 @@ export default function App() {
                 focus={focus}
                 onFocus={() => setFocus(!focus)}
                 onSave={saveResult}
+                onSpeakingFeedback={saveSpeakingFeedback}
                 onExit={() => go(view)}
                 onBreak={() => setBreakMode("breathing")}
                 onReport={() => go("tien-do")}
@@ -842,6 +851,7 @@ export default function App() {
                 level={profile.level}
                 progress={progress}
                 onAssessment={() => start({ type: "placement" }, "tien-do")}
+                onSpeakingFeedback={saveSpeakingFeedback}
                 onPractice={(skill, level) => start({ type: skill, level }, "luyen-section")}
                 onLesson={startDaily}
                 onReview={reviewItem}

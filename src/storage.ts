@@ -10,6 +10,7 @@ import {
   type Skill,
 } from "./content";
 import type { Diagnostic } from "./assessment";
+import { isSpeakingFeedback, isSpeakingTask, type SpeakingFeedback, type SpeakingTaskContext } from "./speaking-feedback";
 
 export type Profile = {
   level: Level;
@@ -37,6 +38,8 @@ export type Attempt = {
   diagnostic?: Diagnostic;
   mock?: boolean;
   taskMeta?: ItemMeta;
+  speakingTask?: SpeakingTaskContext;
+  speakingFeedback?: SpeakingFeedback;
 };
 
 export type ReviewItem = { key: string; question: Question; due: string; step: number };
@@ -320,6 +323,10 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
     (value.text === undefined || typeof value.text === "string") &&
     (value.checklist === undefined || strings(value.checklist)) &&
     (value.mock === undefined || typeof value.mock === "boolean") &&
+    (value.speakingTask === undefined ||
+      ((value.type === "speaking" || value.type === "placement") && isSpeakingTask(value.speakingTask))) &&
+    (value.speakingFeedback === undefined ||
+      ((value.type === "speaking" || value.type === "placement") && isSpeakingFeedback(value.speakingFeedback))) &&
     (value.taskMeta === undefined ||
       (isItemMeta(value.taskMeta) && value.taskMeta.skill === value.type)) &&
     (value.diagnostic === undefined ||

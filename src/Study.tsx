@@ -65,6 +65,9 @@ import { availableQuestions, availableTasks, dailyQuestions, practiceSet } from 
 import QuestTrail, { QuestCheckpoint, StudyGameContext, useQuestEffects, type Stop } from "./QuestTrail";
 import PixelEffect, { warmQuestEffects } from "./PixelEffect";
 import { useGameSound } from "./GameSound";
+import SpeakingAssessment from "./SpeakingAssessment";
+import { speakingTaskContext } from "./speaking-task";
+import type { SpeakingFeedback } from "./speaking-feedback";
 
 export type Activity =
   | { type: "daily"; day: number; replay?: boolean }
@@ -82,6 +85,7 @@ export type Result = Pick<
   | "audio"
   | "diagnostic"
   | "taskMeta"
+  | "speakingTask"
 >;
 
 function AnswerSummary({ answers }: { answers: Answer[] }) {
@@ -802,14 +806,14 @@ function ClosedExercise({
   );
 }
 
-export function AudioPlayback({ blob }: { blob: Blob }) {
+export function AudioPlayback({ blob, ref }: { blob: Blob; ref?: React.Ref<HTMLAudioElement> }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     const next = URL.createObjectURL(blob);
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [blob]);
-  return url ? <audio controls src={url} /> : null;
+  return url ? <audio ref={ref} controls src={url} /> : null;
 }
 
 function Recorder({
@@ -938,10 +942,11 @@ function OpenExercise({
   onSkip,
   onSeen,
   mock = false,
+  onSpeakingFeedback,
 }: {
   type: "writing" | "speaking";
   level: Level;
-  onSave: (result: Result) => void;
+  onSave: (result: Result) => string | void;
   onContinue?: () => void;
   nextLabel: string;
   tasks: OpenTask[];
@@ -949,6 +954,7 @@ function OpenExercise({
   onSkip?: () => void;
   onSeen: (key: string) => void;
   mock?: boolean;
+  onSpeakingFeedback?: (attemptId: string, value: SpeakingFeedback) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [text, setText] = useState("");
@@ -957,6 +963,9 @@ function OpenExercise({
   const [checked, setChecked] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [audioBusy, setAudioBusy] = useState(false);
+  const [attemptId, setAttemptId] = useState<string>();
+  const [speakingFeedback, setSpeakingFeedback] = useState<SpeakingFeedback>();
+  const speakingPlayer = useRef<HTMLAudioElement>(null);
   const quest = useQuestEffects();
   const current = tasks[index];
   const visibleTask = taskKey(current);
@@ -987,6 +996,7 @@ function OpenExercise({
     ? task.fields.map((field, i) => `${field.prompt}\n${responses[i] ?? ""}`).join("\n\n")
     : text;
   const hasNextPart = mock && index < tasks.length - 1;
+  const speakingTask = type === "speaking" && audio ? speakingTaskContext(task, level) : undefined;
   const changeTask = (next: number) => {
     setIndex(next);
     setText("");
@@ -995,6 +1005,8 @@ function OpenExercise({
     setChecked([]);
     setSubmitted(false);
     setAudioBusy(false);
+    setAttemptId(undefined);
+    setSpeakingFeedback(undefined);
   };
   return (
     <div className="activity-card open-exercise">
@@ -1071,7 +1083,7 @@ function OpenExercise({
           )}
         </>
       )}
-      {type === "speaking" && submitted && audio && <AudioPlayback blob={audio} />}
+      {type === "speaking" && submitted && audio && <AudioPlayback blob={audio} ref={speakingPlayer} />}
       {task.fields ? (
         <div className="writing-fields">
           {task.fields.map((field, i) => {
@@ -1152,6 +1164,21 @@ function OpenExercise({
               ? "Đã ghi nhận phần này. Báo cáo sẽ được lưu khi hoàn thành bài."
               : "Đã lưu bài và checklist tự đánh giá trên thiết bị."}
           </div>
+          {audio && speakingTask && attemptId && !mock && !diagnostic && onSpeakingFeedback && (
+            <SpeakingAssessment
+              audio={audio}
+              player={speakingPlayer}
+              task={speakingTask}
+              report={speakingFeedback}
+              onReport={(report) => {
+                setSpeakingFeedback(report);
+                onSpeakingFeedback(attemptId, report);
+              }}
+            />
+          )}
+          {audio && (mock || diagnostic) && (
+            <p className="metadata">Sau khi hoàn thành, mở bản thu trong Báo cáo &amp; dữ liệu để chấm Speaking.</p>
+          )}
           {mock && <TheoryLink id={task.meta?.linkedTheoryId ?? strategies[type]} />}
           <details open className="transcript">
             <summary>
@@ -1197,13 +1224,15 @@ function OpenExercise({
             className="button button-primary"
             disabled={!canSave || audioBusy}
             onClick={() => {
-              onSave({
+              const saved = onSave({
                 title: task.title,
                 text: responseText || undefined,
                 checklist: checked,
                 audio,
                 taskMeta: task.meta,
+                speakingTask,
               });
+              setAttemptId(saved || undefined);
               setSubmitted(true);
               quest.fire("collect");
             }}
@@ -1273,6 +1302,7 @@ function DiagnosticExercise({
       diagnostic,
       answers,
       audio: recording,
+      speakingTask: recording ? speakingTaskContext(speakingBank[level], level) : undefined,
     });
     window.scrollTo(0, 0);
   }
@@ -1471,12 +1501,13 @@ export default function Study({
   onReview,
   gameMode,
   motion,
+  onSpeakingFeedback,
 }: {
   activity: Activity;
   target: Level;
   mockIndex?: number;
   onContinue: () => void;
-  onSave: (result: Result, seconds: number) => void;
+  onSave: (result: Result, seconds: number) => string | void;
   onExit: () => void;
   onBreak: () => void;
   focus: boolean;
@@ -1488,6 +1519,7 @@ export default function Study({
   onReview: () => void;
   gameMode: boolean;
   motion: boolean;
+  onSpeakingFeedback: (attemptId: string, value: SpeakingFeedback) => void;
 }) {
   useEffect(() => {
     if (gameMode && motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) warmQuestEffects();
@@ -1525,8 +1557,9 @@ export default function Study({
         : "Kỹ năng tiếp theo";
   function save(result: Result) {
     const now = Date.now();
-    onSave(result, Math.max(0, Math.round((now - savedAt.current) / 1000)));
+    const id = onSave(result, Math.max(0, Math.round((now - savedAt.current) / 1000)));
     savedAt.current = now;
+    return id;
   }
   function openPractice(skill: "writing" | "speaking", level: Level, replay?: boolean) {
     if (!tasks.length) {
@@ -1547,6 +1580,7 @@ export default function Study({
         onContinue={continueExercise}
         nextLabel={mock ? nextLabel : "Luyện đề mới"}
         mock={mock}
+        onSpeakingFeedback={onSpeakingFeedback}
       />
     );
   }
