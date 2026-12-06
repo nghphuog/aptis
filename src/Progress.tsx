@@ -1,3 +1,4 @@
+import AnswerFeedback from "./AnswerFeedback";
 import {
   ArrowRight,
   BookMarked,
@@ -123,13 +124,14 @@ function Review({
                 </ol>
               )}
               {reveal === current.key ? (
-                <div aria-live="polite">
-                  {selected !== undefined && <p>{selected === current.question.correct ? "Bạn đã chọn đúng." : "Bạn chọn: " + current.question.choices[selected]}</p>}
-                  <p>
-                    <strong lang="en">{current.question.choices[current.question.correct]}</strong>
-                    <br />
-                    {current.question.explanation}
-                  </p>
+                <div>
+                  {selected === undefined ? (
+                    <p><strong lang="en">{current.question.choices[current.question.correct]}</strong><br />{current.question.explanation}</p>
+                  ) : (
+                    <AnswerFeedback key={current.key} correct={selected === current.question.correct}>
+                      <p><strong lang="en">{current.question.choices[current.question.correct]}</strong><br />{current.question.explanation}</p>
+                    </AnswerFeedback>
+                  )}
                   <TheoryLink id={questionTheory(current.question)} />
                 </div>
               ) : (
@@ -231,7 +233,8 @@ export default function Progress({
   useEffect(() => {
     function scrollToReview() {
       if (window.location.hash === "#tien-do/review") {
-        document.getElementById("review")?.scrollIntoView({ block: "start" });
+        const review = document.getElementById("review");
+        if (review) window.scrollBy(0, review.getBoundingClientRect().top - 20);
       }
     }
     const frame = requestAnimationFrame(scrollToReview);

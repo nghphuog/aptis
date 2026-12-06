@@ -11,6 +11,8 @@ import {
   Wind,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import ReorderPieces from "./ReorderPieces";
+import AnswerFeedback from "./AnswerFeedback";
 import { puzzles, wordPairs } from "./content";
 import { Dialog, IconBox } from "./ui";
 
@@ -132,8 +134,10 @@ function WordGarden({ onDone }: { onDone: () => void }) {
   const [selected, setSelected] = useState<number>();
   const [matched, setMatched] = useState<number[]>([]);
   const [message, setMessage] = useState("Chọn một từ bên trái, sau đó chọn nghĩa bên phải.");
+  const [reaction, setReaction] = useState<{ id: number; correct: boolean }>();
   function match(index: number) {
     if (selected === undefined || matched.includes(index)) return;
+    setReaction((previous) => ({ id: (previous?.id ?? 0) + 1, correct: index === selected }));
     if (index !== selected) {
       setMessage("Cặp này chưa đúng. Thử chọn nghĩa khác nhé.");
       return;
@@ -153,6 +157,7 @@ function WordGarden({ onDone }: { onDone: () => void }) {
     setMatched([]);
     setSelected(undefined);
     setMessage("Chọn một từ bên trái, sau đó chọn nghĩa bên phải.");
+    setReaction(undefined);
   }
   return (
     <div className="mini-game">
@@ -165,9 +170,9 @@ function WordGarden({ onDone }: { onDone: () => void }) {
           ),
         )}
       </div>
-      <p className="game-message" role="status">
-        {message}
-      </p>
+      {reaction ? (
+        <AnswerFeedback key={reaction.id} correct={reaction.correct}><p>{message}</p></AnswerFeedback>
+      ) : <p className="game-message" role="status">{message}</p>}
       <div className="match-columns">
         <div>
           {round.map(([word], i) => (
@@ -211,8 +216,9 @@ function SentencePuzzle({ onDone }: { onDone: () => void }) {
   const [index, setIndex] = useState(0);
   const puzzle = puzzles[index];
   const [tokens, setTokens] = useState(() => shuffled(puzzles[0].answer));
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<number[]>([]);
   const [status, setStatus] = useState<"play" | "retry" | "done">("play");
+  const [checks, setChecks] = useState(0);
   function next() {
     const nextIndex = (index + 1) % puzzles.length;
     setIndex(nextIndex);
@@ -221,58 +227,24 @@ function SentencePuzzle({ onDone }: { onDone: () => void }) {
     setStatus("play");
   }
   function check() {
-    if (puzzle.answer.every((part, i) => part === chosen[i])) {
+    setChecks((count) => count + 1);
+    if (puzzle.answer.every((part, i) => part === tokens[chosen[i]])) {
       setStatus("done");
       onDone();
     } else setStatus("retry");
   }
   return (
     <div className="mini-game sentence-game">
-      <p>Chọn lần lượt các mảnh ghép để tạo một câu tiếng Anh.</p>
-      <p className="grammar-note">
-        <strong>Gợi ý:</strong> {puzzle.hint}
-      </p>
-      <div className="sentence-target" lang="en">
-        {chosen.length ? (
-          chosen.map((part) => (
-            <button
-              className="game-token token-active"
-              key={part}
-              disabled={status === "done"}
-              onClick={() => {
-                setChosen(chosen.filter((item) => item !== part));
-                setStatus("play");
-              }}
-            >
-              {part}
-            </button>
-          ))
-        ) : (
-          <span>Câu của bạn sẽ hiện ở đây.</span>
-        )}
-      </div>
-      <div className="sentence-source" lang="en">
-        {tokens.map((part) => (
-          <button
-            className="game-token"
-            key={part}
-            disabled={chosen.includes(part)}
-            onClick={() => {
-              setChosen([...chosen, part]);
-              setStatus("play");
-            }}
-          >
-            {part}
-          </button>
-        ))}
-      </div>
-      <p role="status" className="game-message">
-        {status === "done"
-          ? "Chính xác! Bạn đã ghép được một câu hoàn chỉnh."
-          : status === "retry"
-            ? "Thứ tự chưa đúng. Bấm vào mảnh đã chọn để đổi vị trí."
-            : ""}
-      </p>
+      <p className="grammar-note"><strong>Gợi ý</strong> {puzzle.hint}</p>
+      <ReorderPieces pieces={tokens} order={chosen} locked={status === "done"} compact onChange={(order) => {
+        setChosen(order);
+        setStatus("play");
+      }} />
+      {status !== "play" && (
+        <AnswerFeedback key={checks} correct={status === "done"}>
+          <p>{status === "done" ? "Bạn đã ghép được một câu hoàn chỉnh." : "Thử đặt lại các mảnh rồi kiểm tra lần nữa."}</p>
+        </AnswerFeedback>
+      )}
       <div className="center-actions">
         {status === "done" ? (
           <button className="button button-primary" onClick={next}>

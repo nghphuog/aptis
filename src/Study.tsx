@@ -39,6 +39,8 @@ import {
   type Diagnostic,
   type ProductiveResult,
 } from "./assessment";
+import AnswerFeedback from "./AnswerFeedback";
+import ReorderPieces from "./ReorderPieces";
 import AssessmentReport, { AssessmentSources } from "./AssessmentReport";
 import { TheoryLink } from "./Knowledge";
 import { dailyTheory, getKnowledge, questionHint, questionTheory, strategies, tagTask } from "./knowledge-data";
@@ -133,17 +135,56 @@ function Quiz({
   onSeen: (key: string) => void;
 }) {
   const [index, setIndex] = useState(0);
+  const [checked, setChecked] = useState<Record<number, boolean>>({});
+  const [animatedIndex, setAnimatedIndex] = useState<number>();
   const [choices, setChoices] = useState<Record<number, number>>({});
   const [sequences, setSequences] = useState<Record<number, number[]>>({});
+  const quizRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moving = useRef(false);
   const question = questions[index];
   const visibleQuestion = questionKey(question);
   useEffect(() => onSeen(visibleQuestion), [visibleQuestion, onSeen]);
+  useEffect(() => {
+    if (!moving.current) return;
+    moving.current = false;
+    headingRef.current?.focus({ preventScroll: true });
+    const top = quizRef.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 16) window.scrollBy(0, top - 16);
+  }, [index]);
   const last = index === questions.length - 1;
   const picked = choices[index];
+  const reviewed = guided && checked[index];
+  const feedbackRef = useRef<HTMLDivElement>(null);
   const headingMatch = showParts && isHeadingMatch(question);
   const headingStart = headingMatch ? questions.findIndex(isHeadingMatch) : -1;
   const missing = last ? firstUnanswered(questions, choices) : -1;
   const sequence = sequences[index] ?? [];
+  function moveTo(next: number) {
+    if (next === index) return;
+    setAnimatedIndex(undefined);
+    moving.current = true;
+    setIndex(next);
+  }
+  function advance() {
+    if (guided && !reviewed) {
+      setChecked({ ...checked, [index]: true });
+      setAnimatedIndex(index);
+      requestAnimationFrame(() => {
+        const panel = feedbackRef.current;
+        if (!panel) return;
+        const bottom = panel.getBoundingClientRect().bottom;
+        const room = window.innerHeight - (window.matchMedia("(max-width: 735px)").matches ? 132 : 75);
+        if (bottom > room) window.scrollBy(0, bottom - room);
+      });
+      return;
+    }
+    if (!last) return moveTo(index + 1);
+    if (missing !== -1) return moveTo(missing);
+    const top = quizRef.current?.getBoundingClientRect().top;
+    if (top !== undefined && top < 16) window.scrollBy(0, top - 16);
+    onSubmit(questions.map((item, i) => ({ question: item, selected: choices[i] })));
+  }
   function arrange(next: number[]) {
     setSequences({ ...sequences, [index]: next });
     setChoices({
@@ -152,17 +193,37 @@ function Quiz({
     });
   }
   return (
-    <div className="quiz">
+    <div className="quiz" ref={quizRef}>
       <div className="between quiz-meta">
-        <span className="eyebrow">
-          CÂU {index + 1} / {questions.length}
-        </span>
-        <span className="metadata">
+        <span className="quiz-position">Câu {index + 1} / {questions.length}</span>
+        <span className="quiz-category">
           {question.meta?.aptisPart || question.kind || "Chọn một đáp án"}
         </span>
       </div>
-      <div className="meter">
+      <div
+        className="meter"
+        role="progressbar"
+        aria-label="Vị trí câu hỏi"
+        aria-valuemin={0}
+        aria-valuemax={questions.length}
+        aria-valuenow={index + 1}
+      >
         <div style={{ width: `${((index + 1) / questions.length) * 100}%` }} />
+      </div>
+      <div className="quiz-heading">
+        <h2 lang="en" className="question-title" ref={headingRef} tabIndex={-1}>
+          {question.prompt}
+        </h2>
+        {guided && (
+          <div className="question-tools">
+            <TheoryLink
+              key={visibleQuestion}
+              id={questionTheory(question)}
+              label="Trợ giúp"
+              hint={questionHint(question)}
+            />
+          </div>
+        )}
       </div>
       {question.audioId && (
         <ListeningPlayer key={question.audioId} id={question.audioId} />
@@ -185,19 +246,6 @@ function Quiz({
           {question.source}
         </div>
       )}
-      <h2 lang="en" className="question-title" aria-live="polite">
-        {question.prompt}
-      </h2>
-      {guided && (
-        <div className="question-tools">
-          <TheoryLink
-            key={visibleQuestion}
-            id={questionTheory(question)}
-            label="Trợ giúp"
-            hint={questionHint(question)}
-          />
-        </div>
-      )}
       {headingMatch && (
         <div className="heading-match-tools">
           <p className="metadata">
@@ -214,7 +262,7 @@ function Quiz({
                     className={position === index ? "chip-active" : ""}
                     aria-current={position === index ? "step" : undefined}
                     aria-label={`Đoạn ${position - headingStart + 1}${choices[position] !== undefined ? ", đã chọn tiêu đề" : ", chưa chọn tiêu đề"}`}
-                    onClick={() => setIndex(position)}
+                    onClick={() => moveTo(position)}
                   >
                     {position - headingStart + 1}
                     {choices[position] !== undefined && <Check size={12} aria-hidden="true" />}
@@ -225,40 +273,13 @@ function Quiz({
         </div>
       )}
       {question.order ? (
-        <div className="order-question">
-          <p>Chọn các câu theo thứ tự. Bấm vào câu đã chọn để bỏ khỏi đoạn.</p>
-          <div className="choices order-chosen" role="group" aria-label="Đoạn văn của bạn">
-            {sequence.length ? (
-              sequence.map((item, position) => (
-                <button
-                  className="choice choice-selected"
-                  key={item}
-                  onClick={() => arrange(sequence.filter((index) => index !== item))}
-                  aria-label={`Bỏ câu ${"ABC"[item]} ở vị trí ${position + 1}`}
-                >
-                  <span className="choice-letter">{position + 1}</span>
-                  <span lang="en">{question.order![item]}</span>
-                  <X className="choice-check" size={16} />
-                </button>
-              ))
-            ) : (
-              <span className="metadata">Các câu đã chọn sẽ xuất hiện ở đây.</span>
-            )}
-          </div>
-          <div className="choices" role="group" aria-label="Các câu chưa sắp xếp">
-            {question.order.map((line, item) => (
-              <button
-                className="choice"
-                key={line}
-                disabled={sequence.includes(item)}
-                onClick={() => arrange([...sequence, item])}
-              >
-                <span className="choice-letter">{"ABC"[item]}</span>
-                <span lang="en">{line}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <ReorderPieces
+          key={visibleQuestion}
+          pieces={question.order}
+          order={sequence}
+          onChange={arrange}
+          locked={reviewed}
+        />
       ) : (
         <div className="choices" role="group" aria-label="Đáp án">
           {question.choices.map((choice, i) => {
@@ -269,7 +290,10 @@ function Quiz({
                 type="button"
                 className={`choice ${picked === i ? "choice-selected" : ""}`}
                 aria-pressed={picked === i}
-                disabled={owner !== -1}
+                disabled={reviewed || owner !== -1}
+                data-choice-result={
+                  reviewed ? i === question.correct ? "correct" : picked === i ? "retry" : undefined : undefined
+                }
                 onClick={() => setChoices({ ...choices, [index]: i })}
               >
                 <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
@@ -296,26 +320,28 @@ function Quiz({
           Bỏ chọn tiêu đề đoạn này
         </button>
       )}
-      <div className="between quiz-actions">
+      {reviewed && (
+        <div ref={feedbackRef}>
+          <AnswerFeedback key={visibleQuestion} correct={picked === question.correct} animate={animatedIndex === index}>
+            {picked !== question.correct && <p>Đáp án đúng <strong lang="en">{question.choices[question.correct]}</strong></p>}
+            <p>{question.explanation}</p>
+          </AnswerFeedback>
+        </div>
+      )}
+      <div className="between quiz-actions quiz-navigation">
         <button
           className="button button-quiet"
           disabled={index === 0}
-          onClick={() => setIndex(index - 1)}
+          onClick={() => moveTo(index - 1)}
         >
           <ArrowLeft size={16} /> Câu trước
         </button>
         <button
           className="button button-primary"
           disabled={!headingMatch && (picked === undefined || picked < 0)}
-          onClick={() =>
-            last
-              ? missing === -1
-                ? onSubmit(questions.map((item, i) => ({ question: item, selected: choices[i] })))
-                : setIndex(missing)
-              : setIndex(index + 1)
-          }
+          onClick={advance}
         >
-          {last ? (missing === -1 ? finishLabel : "Đến câu chưa trả lời") : "Tiếp theo"}{" "}
+          {guided && !reviewed ? "Kiểm tra" : last ? (missing === -1 ? finishLabel : "Đến câu chưa trả lời") : "Tiếp theo"}{" "}
           <ArrowRight size={17} />
         </button>
       </div>

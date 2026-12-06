@@ -2,14 +2,10 @@ import {
   ArrowDownRight,
   ArrowRight,
   BookOpen,
-  BookMarked,
   LibraryBig,
-  CalendarDays,
   ChartNoAxesColumnIncreasing,
   Check,
   ChevronRight,
-  Clock3,
-  Flame,
   GraduationCap,
   House,
   Leaf,
@@ -17,34 +13,31 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
-  Sprout,
   Sun,
   Target,
   X,
 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { lessons, levels, skills, type Level, type Skill } from "./content";
+import { levels, skills, type Level, type Skill } from "./content";
 import type { BreakMode } from "./Relax";
 import type { Activity, Result } from "./Study";
 import {
   dayKey,
   emptyProgress,
   exportBackup,
-  hasLearningHistory,
-  hasSavedProfile,
   loadProfile,
   loadProgress,
   readBackup,
   saveProfile,
   saveProgress,
-  streak,
-  studySecondsOn,
   type Attempt,
   type Profile,
   type Progress,
   type ReviewItem,
 } from "./storage";
-import { deskImage, Dialog, IconBox, skillIcons } from "./ui";
+import { Dialog, IconBox } from "./ui";
+import Dashboard from "./Dashboard";
+import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
 
 const ProgressPage = lazy(() => import("./Progress"));
@@ -53,12 +46,11 @@ const BreakDialog = lazy(() =>
   import("./Relax").then(({ BreakDialog }) => ({ default: BreakDialog })),
 );
 const Study = lazy(() => import("./Study"));
-const SectionCount = lazy(() => import("./SectionCount"));
 const Knowledge = lazy(() => import("./Knowledge"));
 
 const nav = [
   { id: "hom-nay", label: "Hôm nay", short: "Hôm nay", icon: House },
-  { id: "luyen-section", label: "Luyện Section", short: "Luyện Section", icon: BookOpen },
+  { id: "luyen-section", label: "Luyện Aptis", short: "Luyện", icon: BookOpen },
   { id: "kien-thuc", label: "Kiến thức", short: "Kiến thức", icon: LibraryBig },
   { id: "thu-gian", label: "Thư giãn", short: "Thư giãn", icon: Leaf },
   {
@@ -69,7 +61,7 @@ const nav = [
   },
 ] as const;
 type View = (typeof nav)[number]["id"];
-const lessonNumber = (day: number) => String(day + 1).padStart(2, "0");
+const logo = `${import.meta.env.BASE_URL}bloom.svg`;
 const levelDescriptions: Record<Level, string> = {
   B1: "Trung cấp",
   B2: "Trung cấp cao",
@@ -169,100 +161,6 @@ function Settings({
   );
 }
 
-function Welcome({
-  profile,
-  onFinish,
-}: {
-  profile: Profile;
-  onFinish: (profile: Profile, route: "assessment" | "study") => void;
-}) {
-  const [route, setRoute] = useState<"assessment" | "study">("study");
-  const [draft, setDraft] = useState(profile);
-  return (
-    <Dialog title="Chào mừng đến Bloom English" onClose={() => onFinish(profile, "study")}>
-      <p className="dialog-intro">
-        Chọn cách bắt đầu. Bạn có thể thay đổi mục tiêu bất cứ lúc nào.
-      </p>
-      <fieldset className="settings-field">
-        <legend>Bắt đầu từ đâu?</legend>
-        <div className="settings-options diagnostic-options">
-          <button
-            type="button"
-            className={route === "study" ? "setting-selected" : ""}
-            aria-pressed={route === "study"}
-            onClick={() => setRoute("study")}
-          >
-            <strong>Chọn mục tiêu</strong>
-            <span>Vào bài học hôm nay</span>
-          </button>
-          <button
-            type="button"
-            className={route === "assessment" ? "setting-selected" : ""}
-            aria-pressed={route === "assessment"}
-            onClick={() => setRoute("assessment")}
-          >
-            <strong>Làm bài đánh giá</strong>
-            <span>Khoảng 12–18 phút cho phần trắc nghiệm nhanh</span>
-          </button>
-        </div>
-      </fieldset>
-      <fieldset className="settings-field">
-        <legend>Cấp độ mục tiêu</legend>
-        <div className="settings-options">
-          {levels.map((level) => (
-            <button
-              type="button"
-              key={level}
-              className={draft.level === level ? "setting-selected" : ""}
-              aria-pressed={draft.level === level}
-              onClick={() => setDraft({ ...draft, level })}
-            >
-              <strong>{level}</strong>
-              <span>{levelDescriptions[level]}</span>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className="settings-field">
-        <legend>Thời gian học mỗi ngày</legend>
-        <div className="settings-options">
-          {([15, 20, 30] as const).map((minutes) => (
-            <button
-              type="button"
-              key={minutes}
-              className={draft.minutes === minutes ? "setting-selected" : ""}
-              aria-pressed={draft.minutes === minutes}
-              onClick={() => setDraft({ ...draft, minutes })}
-            >
-              <strong>{minutes} phút</strong>
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <p className="metadata welcome-privacy">
-        <ShieldCheck size={15} /> Cài đặt và tiến độ được lưu trên thiết bị này.
-      </p>
-      <div className="between confirm-actions">
-        <button
-          type="button"
-          className="button button-quiet"
-          onClick={() => onFinish(profile, "study")}
-        >
-          Để sau
-        </button>
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={() => onFinish(draft, route)}
-        >
-          {route === "assessment" ? "Đến bài đánh giá" : "Vào trang Hôm nay"}{" "}
-          <ArrowRight size={17} />
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
 function Sidebar({
   view,
   profile,
@@ -285,16 +183,10 @@ function Sidebar({
         }}
         aria-label="Bloom English – Hôm nay"
       >
-        <span className="brand-mark">
-          <Sprout size={23} strokeWidth={1.7} />
-        </span>
-        <span>
-          <strong>Bloom English</strong>
-          <small>HỌC CHẬM, HIỂU SÂU</small>
-        </span>
+        <img className="brand-mark" src={logo} width="42" height="42" alt="" />
+        <strong>Bloom English</strong>
       </a>
       <div className="nav-group">
-        <p className="nav-caption">KHÔNG GIAN HỌC</p>
         <nav aria-label="Điều hướng chính">
           {nav.map((item) => (
             <a
@@ -310,7 +202,6 @@ function Sidebar({
               <item.icon size={19} strokeWidth={1.8} />
               <span className="desktop-nav-label">{item.label}</span>
               <span className="mobile-nav-label">{item.short}</span>
-              {view === item.id && <span className="nav-dot" />}
             </a>
           ))}
         </nav>
@@ -319,7 +210,7 @@ function Sidebar({
         <button className="goal-card" onClick={settings}>
           <div className="goal-top">
             <Target size={16} />
-            <span>MỤC TIÊU CỦA BẠN</span>
+            <span>Mục tiêu học</span>
           </div>
           <strong>Aptis {profile.level}</strong>
           <span className="goal-time">
@@ -334,324 +225,10 @@ function Sidebar({
   );
 }
 
-function SectionCards({
-  expanded = false,
-  level,
-  progress,
-  seen,
-  onChoose,
-}: {
-  expanded?: boolean;
-  level: Level;
-  progress: Progress;
-  seen: ReadonlySet<string>;
-  onChoose: (skill: Skill) => void;
-}) {
-  return (
-    <div className={expanded ? "section-card-grid expanded-grid" : "section-card-grid"}>
-      {skills.map((skill) => {
-        const Icon = skillIcons[skill.id];
-        const practiced = progress.attempts.some(
-          (attempt) => attempt.type === skill.id && attempt.level === level,
-        );
-        return (
-          <button className="skill-card surface" key={skill.id} onClick={() => onChoose(skill.id)}>
-            <div className="skill-card-top">
-              <IconBox tone={skill.tone} small={!expanded}>
-                <Icon size={expanded ? 23 : 20} strokeWidth={1.75} />
-              </IconBox>
-              {practiced && expanded ? (
-                <span className="tag">
-                  <Check size={14} /> Đã luyện
-                </span>
-              ) : (
-                <ChevronRight className="skill-arrow" size={16} />
-              )}
-            </div>
-            <div className="skill-copy">
-              <strong>{skill.name}</strong>
-              <span>{skill.description}</span>
-            </div>
-            {expanded && (
-              <div className="skill-card-foot">
-                <span>
-                  <Clock3 size={15} /> {skill.duration} phút
-                </span>
-                <Suspense fallback={<span />}>
-                  <SectionCount skill={skill.id} level={level} seen={seen} />
-                </Suspense>
-              </div>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Dashboard({
-  profile,
-  progress,
-  onStart,
-  onQuick,
-  onReview,
-  onPlacement,
-  onChoose,
-  seen,
-  go,
-  settings,
-  onBreak,
-}: {
-  profile: Profile;
-  progress: Progress;
-  onStart: (day: number) => void;
-  onQuick: () => void;
-  onReview: () => void;
-  onPlacement: () => void;
-  onChoose: (skill: Skill) => void;
-  seen: ReadonlySet<string>;
-  go: (view: View) => void;
-  settings: () => void;
-  onBreak: () => void;
-}) {
-  const incomplete = lessons.findIndex((_, index) => !progress.days[index]);
-  const day = Math.max(incomplete, 0);
-  const lesson = lessons[day];
-  const todaySeconds = studySecondsOn(progress.attempts);
-  const goalSeconds = profile.minutes * 60;
-  const doneToday = todaySeconds >= goalSeconds;
-  const today = dayKey();
-  const due = progress.review.filter((item) => item.due <= today).length;
-  const date = new Intl.DateTimeFormat("vi-VN", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(new Date());
-  return (
-    <>
-      <header className="page-heading dashboard-heading">
-        <div>
-          <span className="eyebrow">
-            <Sun size={16} strokeWidth={1.8} /> GÓC HỌC HẰNG NGÀY
-          </span>
-          <h1>Hôm nay, học gì nhỉ?</h1>
-          <p>Một chút tiếng Anh mỗi ngày, theo nhịp của riêng bạn.</p>
-        </div>
-        <div className="date-label">
-          <CalendarDays size={16} strokeWidth={1.7} />
-          <span>{date}</span>
-        </div>
-      </header>
-      <section className="surface practice-launcher" aria-labelledby="quick-practice-title">
-        <IconBox tone="sage"><Sparkles size={23} /></IconBox>
-        <div className="practice-launcher-copy">
-          <h2 id="quick-practice-title">Luyện nhanh Aptis · {profile.level}</h2>
-          <p>Ngữ pháp & từ vựng, Đọc và Nghe.</p>
-          <Suspense fallback={null}>
-            <SectionCount skill="mixed" level={profile.level} seen={seen} />
-          </Suspense>
-        </div>
-        <div className="practice-actions">
-          <button className="button button-primary" onClick={onQuick}>Luyện câu mới</button>
-          <button className="button button-secondary" onClick={onReview}>
-            <BookMarked size={16} /> Sổ ôn tập{due > 0 ? ` (${due})` : ""}
-          </button>
-        </div>
-      </section>
-      <section
-        className="hero"
-        aria-label="Bài học hôm nay"
-        data-daylight={
-          new Date().getHours() >= 18
-            ? "evening"
-            : new Date().getHours() >= 12
-              ? "afternoon"
-              : "morning"
-        }
-      >
-        <div className="hero-art" aria-hidden="true">
-          <img src={deskImage} alt="" width="1280" height="853" fetchPriority="high" />
-          <span className="desk-shimmer" />
-        </div>
-        <div className="hero-content">
-          <span className="hero-label">
-            <BookOpen size={14} strokeWidth={1.8} />{" "}
-            {incomplete === -1 ? "ÔN LẠI LỘ TRÌNH" : "BÀI HỌC HÔM NAY"} <span /> NGÀY{" "}
-            {lessonNumber(day)}
-          </span>
-          <h2 lang="en">{lesson.title}</h2>
-          <p>{lesson.description}</p>
-          <div className="hero-actions">
-            <button className="button button-cream" onClick={() => onStart(day)}>
-              {incomplete === -1 ? "Ôn lại bài học" : "Bắt đầu bài học"} <ArrowRight size={17} />
-            </button>
-            <span>
-              <Clock3 size={16} /> 22 phút
-            </span>
-          </div>
-        </div>
-        <span className="hero-index" aria-hidden="true">
-          {lessonNumber(day)} <span>/</span> {lessons.length}
-        </span>
-      </section>
-      <section className="dashboard-section">
-        <div className="section-heading">
-          <h2>Nhịp học của bạn</h2>
-          <button className="text-button" onClick={() => go("tien-do")}>
-            Xem tiến độ <ArrowRight size={15} />
-          </button>
-        </div>
-        <div className="metrics-grid">
-          <div className="metric surface">
-            <IconBox tone="amber">
-              <Flame size={22} strokeWidth={1.75} />
-            </IconBox>
-            <div>
-              <p>Chuỗi ngày học</p>
-              <strong>
-                {streak(progress)} <small>ngày</small>
-              </strong>
-            </div>
-          </div>
-          <div className="metric surface">
-            <IconBox tone="sage">
-              <BookOpen size={21} strokeWidth={1.75} />
-            </IconBox>
-            <div>
-              <p>Bài học hoàn thành</p>
-              <strong>
-                {Object.keys(progress.days).length} <small>/ {lessons.length}</small>
-              </strong>
-            </div>
-          </div>
-          <button className="metric surface metric-button" onClick={settings}>
-            <IconBox tone="lilac">
-              <Target size={22} strokeWidth={1.75} />
-            </IconBox>
-            <div>
-              <p>Mục tiêu Aptis</p>
-              <strong>{profile.level}</strong>
-            </div>
-            <ChevronRight className="metric-arrow" size={16} />
-          </button>
-        </div>
-      </section>
-      <div className="daily-goal surface">
-        <div className="between">
-          <strong>
-            {doneToday ? <Check size={16} /> : <Clock3 size={16} />}{" "}
-            {doneToday ? "Đã đạt mục tiêu hôm nay" : "Thời gian học hôm nay"}
-          </strong>
-          <button
-            type="button"
-            className="text-button"
-            onClick={settings}
-            title="Chỉnh mục tiêu mỗi ngày"
-          >
-            {Math.floor(todaySeconds / 60)} / {profile.minutes} phút <ChevronRight size={14} />
-          </button>
-        </div>
-        <progress
-          value={Math.min(todaySeconds, goalSeconds)}
-          max={goalSeconds}
-          aria-label="Tiến độ mục tiêu học hôm nay"
-        />
-        <span className="metadata">Tính theo các lượt học đã lưu hôm nay.</span>
-      </div>
-      <section className="dashboard-section sections-home">
-        <div className="section-heading">
-          <div>
-            <h2>Luyện thi Aptis</h2>
-            <p>Luyện từng kỹ năng theo mục tiêu của bạn.</p>
-          </div>
-          <button className="text-button" onClick={() => go("luyen-section")}>
-            Tất cả Section <ArrowRight size={15} />
-          </button>
-        </div>
-        <SectionCards level={profile.level} progress={progress} seen={seen} onChoose={onChoose} />
-      </section>
-      <div className="quick-grid">
-        <section className="quick-card quick-sage">
-          <IconBox tone="sage">
-            <Leaf size={21} />
-          </IconBox>
-          <div>
-            <h3>Nghỉ một chút nhé</h3>
-            <p>Thả lỏng cùng một phút hít thở.</p>
-          </div>
-          <button className="icon-button" aria-label="Nghỉ 60 giây" onClick={onBreak}>
-            <ArrowRight size={19} />
-          </button>
-        </section>
-        <section className="quick-card quick-sand">
-          <IconBox tone="amber">
-            <GraduationCap size={22} />
-          </IconBox>
-          <div>
-            <h3>
-              {progress.attempts.some((attempt) => attempt.diagnostic)
-                ? "Báo cáo kỹ năng của bạn"
-                : "Đánh giá theo kỹ năng"}
-            </h3>
-            <p>Kết quả Nghe, Đọc, Nói và Viết được báo cáo riêng.</p>
-          </div>
-          <button
-            className="icon-button"
-            aria-label={
-              progress.attempts.some((attempt) => attempt.diagnostic)
-                ? "Xem báo cáo kỹ năng"
-                : "Làm bài đánh giá theo kỹ năng"
-            }
-            onClick={() =>
-              progress.attempts.some((attempt) => attempt.diagnostic)
-                ? go("tien-do")
-                : onPlacement()
-            }
-          >
-            <ArrowRight size={19} />
-          </button>
-        </section>
-      </div>
-      <section className="dashboard-section curriculum">
-        <div className="section-heading">
-          <div>
-            <h2>Lộ trình {lessons.length} ngày</h2>
-            <p>Mỗi bài học có một chủ đề, từ vựng và bài tập ngắn.</p>
-          </div>
-          <span className="tag">
-            {Object.keys(progress.days).length}/{lessons.length} bài
-          </span>
-        </div>
-        <details className="surface curriculum-details">
-          <summary>
-            <CalendarDays size={19} /> Xem danh sách bài học{" "}
-            <ChevronRight className="detail-chevron" size={18} />
-          </summary>
-          <div className="curriculum-list">
-            {lessons.map((item, i) => (
-              <button key={item.title} onClick={() => onStart(i)}>
-                <span className="lesson-number">
-                  {progress.days[i] ? <Check size={17} /> : lessonNumber(i)}
-                </span>
-                <span>
-                  <strong lang="en">{item.title}</strong>
-                  <small>{item.subject} · {progress.days[i] ? "Ôn lại" : "22 phút"}</small>
-                </span>
-                <ChevronRight size={17} />
-              </button>
-            ))}
-          </div>
-        </details>
-      </section>
-    </>
-  );
-}
-
 function Sections({
   level,
   selected,
   setSelected,
-  progress,
   seen,
   onQuick,
   onChoose,
@@ -661,7 +238,6 @@ function Sections({
   level: Level;
   selected: Level;
   setSelected: (level: Level) => void;
-  progress: Progress;
   seen: ReadonlySet<string>;
   onQuick: (level: Level) => void;
   onChoose: (skill: Skill, level: Level) => void;
@@ -669,27 +245,23 @@ function Sections({
   onMockSection: (skill: Skill, level: Level) => void;
 }) {
   return (
-    <>
+    <div className="sections-page">
       <header className="page-heading">
-        <span className="eyebrow">
-          <BookOpen size={15} /> LUYỆN TỪNG KỸ NĂNG
-        </span>
-        <h1>Luyện Section</h1>
-        <p>Chọn một cấp độ, rồi luyện kỹ năng bạn muốn cải thiện.</p>
+        <h1>Luyện Aptis</h1>
+        <p>Luyện từng kỹ năng hoặc làm đề mô phỏng Aptis General.</p>
       </header>
       <div className="surface level-panel">
         <div>
           <h2>Cấp độ luyện tập</h2>
-          <p>
-            Mục tiêu hiện tại của bạn: <strong>Aptis {level}</strong>
-          </p>
+          <p>Mục tiêu của bạn là <strong>Aptis {level}</strong>.</p>
         </div>
-        <div className="level-tabs" aria-label="Cấp độ luyện tập">
+        <div className="level-tabs" role="group" aria-label="Cấp độ luyện tập">
           {levels.map((item) => (
             <button
               className={item === selected ? "level-active" : ""}
               key={item}
               aria-pressed={item === selected}
+              type="button"
               onClick={() => setSelected(item)}
             >
               <strong>{item}</strong>
@@ -698,46 +270,38 @@ function Sections({
           ))}
         </div>
       </div>
-      <section className="dashboard-section">
+      <section className="dashboard-section" aria-labelledby="section-skills">
         <div className="section-heading">
-          <div>
-            <h2>4 kỹ năng & phần nền tảng · {selected}</h2>
-            <p>Ưu tiên câu bạn chưa gặp. Có thể mở trợ giúp trong bài luyện.</p>
-          </div>
-          <button className="button button-secondary" onClick={() => onQuick(selected)}>
-            <Sparkles size={16} /> Luyện nhanh
+          <h2 id="section-skills">Luyện theo kỹ năng · {selected}</h2>
+          <button className="button button-secondary" type="button" onClick={() => onQuick(selected)}>
+            <Sparkles size={17} aria-hidden="true" /> Luyện nhanh
           </button>
         </div>
-        <SectionCards
-          expanded
-          level={selected}
-          progress={progress}
-          seen={seen}
-          onChoose={(skill) => onChoose(skill, selected)}
-        />
+        <SectionCards level={selected} seen={seen} onChoose={(skill) => onChoose(skill, selected)} />
       </section>
-      <div className="mock-panel surface">
-        <IconBox tone="sage">
-          <GraduationCap size={22} />
-        </IconBox>
-        <div>
-          <h3>Mô phỏng theo cấu trúc Aptis General</h3>
-          <p>
-            Bộ đề cố định gồm 5 hợp phần, độ khó phối hợp B1–C1. Bạn có thể làm lại đề để đối chiếu tiến độ.
-          </p>
-        </div>
-        <button className="button button-secondary" onClick={() => onMock(selected)}>
-          Bắt đầu toàn bộ <ArrowRight size={16} />
-        </button>
-      </div>
-      <div className="mock-shortcuts chips" aria-label="Mở một phần mô phỏng">
-        {skills.map((item) => (
-          <button key={item.id} onClick={() => onMockSection(item.id, selected)}>
-            {item.id === "grammar" ? "Core · 50 câu" : item.name} <ArrowRight size={13} />
+      <section className="surface mock-card" aria-labelledby="mock-title">
+        <div className="mock-panel">
+          <IconBox tone="sage"><GraduationCap size={23} /></IconBox>
+          <div>
+            <h2 id="mock-title">Đề mô phỏng Aptis General</h2>
+            <p>5 hợp phần · Bộ câu hỏi cố định · Phối hợp mức B1–C1</p>
+          </div>
+          <button className="button button-primary" type="button" onClick={() => onMock(selected)}>
+            Làm cả đề <ArrowRight size={16} aria-hidden="true" />
           </button>
-        ))}
-      </div>
-    </>
+        </div>
+        <div className="mock-choices">
+          <span>Làm từng phần</span>
+          <div className="mock-shortcuts chips" aria-label="Mở một phần mô phỏng">
+            {skills.map((item) => (
+              <button key={item.id} type="button" onClick={() => onMockSection(item.id, selected)}>
+                {item.id === "grammar" ? "Core · 50 câu" : item.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }
 
@@ -746,9 +310,6 @@ export default function App() {
   const [practiceLevel, setPracticeLevel] = useState(profile.level);
   const [progress, setProgress] = useState<Progress>(emptyProgress);
   const [ready, setReady] = useState(false);
-  const [welcomePending, setWelcomePending] = useState(
-    () => locationView() === "hom-nay" && !hasSavedProfile(),
-  );
   const lastSaved = useRef<Progress>(emptyProgress);
   const [view, setView] = useState<View>(locationView);
   const [activity, setActivity] = useState<Activity>();
@@ -1015,8 +576,6 @@ export default function App() {
         <header className="topbar">
           <div className="topbar-inner">
             <div className="breadcrumbs">
-              <span>Không gian học tập</span>
-              <ChevronRight size={14} />
               <strong>{pageName}</strong>
               {activity && (
                 <>
@@ -1033,9 +592,7 @@ export default function App() {
                 go("hom-nay");
               }}
             >
-              <span className="brand-mark">
-                <Sprout size={20} />
-              </span>
+              <img className="brand-mark" src={logo} width="36" height="36" alt="" />
               <strong>Bloom English</strong>
             </a>
             <div className="topbar-actions">
@@ -1068,19 +625,19 @@ export default function App() {
                   <Moon size={19} strokeWidth={1.75} />
                 )}
               </button>
-              <div className="header-divider" />
               <button
-                className="avatar"
+                type="button"
+                className="icon-button topbar-settings"
                 aria-label="Mở cài đặt học tập"
                 title="Cài đặt học tập"
                 onClick={() => setSettings(true)}
               >
-                B
+                <Settings2 size={19} aria-hidden="true" />
               </button>
             </div>
           </div>
         </header>
-        <main className="main-content" id="main-content" tabIndex={-1}>
+        <main className={activity ? "main-content study-content" : "main-content"} id="main-content" tabIndex={-1}>
           <Suspense
             fallback={
               <p role="status" className="loading-state">
@@ -1115,9 +672,11 @@ export default function App() {
                 onReview={() => go("tien-do", "review")}
                 seen={seen}
                 onPlacement={() => start({ type: "placement" }, "hom-nay")}
-                go={go}
+                onReport={() => go("tien-do")}
+                onSections={() => go("luyen-section")}
                 onChoose={(skill) => start({ type: skill, level: profile.level }, "luyen-section")}
-                settings={() => setSettings(true)}
+                onSettings={() => setSettings(true)}
+                onTopic={(theoryId) => start({ type: "mixed", level: profile.level, theoryId, size: 6 })}
                 onBreak={() => setBreakMode("breathing")}
               />
             ) : view === "luyen-section" ? (
@@ -1125,7 +684,6 @@ export default function App() {
                 level={profile.level}
                 selected={practiceLevel}
                 setSelected={setPracticeLevel}
-                progress={progress}
                 seen={seen}
                 onQuick={startQuick}
                 onChoose={(skill, level) => start({ type: skill, level })}
@@ -1169,21 +727,6 @@ export default function App() {
           )}
         </main>
       </div>
-      {ready &&
-        welcomePending &&
-        view === "hom-nay" &&
-        !activity &&
-        !settings &&
-        !hasLearningHistory(progress) && (
-          <Welcome
-            profile={profile}
-            onFinish={(next, route) => {
-              setWelcomePending(false);
-              updateProfile(next);
-              if (route === "assessment") start({ type: "placement" }, "hom-nay");
-            }}
-          />
-        )}
       {settings && (
         <Settings
           profile={profile}

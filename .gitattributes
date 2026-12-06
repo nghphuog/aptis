@@ -149,3 +149,5 @@
 /public/audio/*.mp3  -filter -diff -merge -text
 /public/images/bloom-desk.webp -filter -diff -merge -text
 /public/images/bike-repair-speaking.webp -filter -diff -merge -text
+/public/images/bloom-focus.webp -filter -diff -merge -text
+/public/effects/bloom-spark.webp -filter -diff -merge -text

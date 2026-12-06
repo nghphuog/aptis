@@ -178,31 +178,39 @@ export default function Knowledge({
   return (
     <>
       <header className="page-heading">
-        <span className="eyebrow">
-          <LibraryBig size={15} /> CẨM NANG TIẾNG ANH
-        </span>
         <h1>Kiến thức</h1>
-        <p>Tra cứu điểm ngữ pháp, cụm từ và chiến thuật ngay khi bạn cần.</p>
+        <p>Tra ngữ pháp, cụm từ và chiến thuật làm bài Aptis.</p>
       </header>
-      <section className="knowledge-hero">
+      <section className="knowledge-hero" aria-labelledby="knowledge-search-title">
         <div>
-          <span className="eyebrow">THƯ VIỆN CỦA BẠN</span>
-          <h2>Hiểu gốc, nhớ lâu.</h2>
-          <p>Mỗi chủ điểm có quy tắc, dấu hiệu, ví dụ và bẫy thường gặp.</p>
+          <h2 id="knowledge-search-title">Tra cứu chủ điểm</h2>
           <label className="knowledge-search">
-            <Search size={18} />
+            <Search size={20} aria-hidden="true" />
             <input
               type="search"
-              placeholder="Tìm «đảo ngữ», «borrow», «Reading»…"
+              placeholder="Tìm “đảo ngữ”, “borrow”, “Reading”…"
               aria-label="Tìm trong kiến thức"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
-        </div>
-        <div className="knowledge-insignia" aria-hidden="true">
-          <BookOpen size={82} strokeWidth={0.75} />
-          <span>B1 · B2 · C1</span>
+          <div className="chips knowledge-queries" aria-label="Từ khóa gợi ý">
+            {["Câu điều kiện", "Reading", "Writing"].map((term) => (
+              <button
+                type="button"
+                key={term}
+                aria-pressed={query === term}
+                className={query === term ? "chip-active" : ""}
+                onClick={() => {
+                  setChapter("all");
+                  setLevel("all");
+                  setQuery(query === term ? "" : term);
+                }}
+              >
+                {term}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
       <div className="knowledge-layout">
