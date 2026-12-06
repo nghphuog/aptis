@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import ts from "typescript";
 import { createServer } from "vite";
 
 const server = await createServer({
@@ -77,18 +81,24 @@ test("speaking scores require evidence in each of six criteria", () => {
   assert.equal(isSpeakingFeedback(report), false);
 });
 
-test("the speaking web handler loads with Node's native module resolution", () => {
-  const script = `
-    import handler from "./api/speaking-feedback.ts";
+test("the compiled speaking handler loads with Node's runtime module resolution", async () => {
+  const out = await mkdtemp(join(tmpdir(), "bloom-speaking-"));
+  try {
+    await writeFile(join(out, "package.json"), '{"type":"module"}');
+    for (const path of ["api/speaking-feedback", "src/speaking-feedback"]) {
+      const source = await readFile(new URL(`../${path}.ts`, import.meta.url), "utf8");
+      const destination = join(out, `${path}.js`);
+      await mkdir(dirname(destination), { recursive: true });
+      await writeFile(destination, ts.transpileModule(source, {
+        compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+      }).outputText);
+    }
+    const { default: handler } = await import(pathToFileURL(join(out, "api/speaking-feedback.js")).href);
     const response = await handler.fetch(new Request("http://localhost/api/speaking-feedback"));
-    console.log(response.status);
-  `;
-  const status = execFileSync(
-    process.execPath,
-    ["--experimental-strip-types", "--input-type=module", "-e", script],
-    { cwd: new URL("../", import.meta.url), encoding: "utf8" },
-  );
-  assert.equal(status.trim(), "405");
+    assert.equal(response.status, 405);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
 });
 
 test("speaking endpoint rejects invalid method, credentials or duration before any provider request", async (t) => {
