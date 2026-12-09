@@ -68,6 +68,9 @@ import { useGameSound } from "./GameSound";
 import SpeakingAssessment from "./SpeakingAssessment";
 import { speakingTaskContext } from "./speaking-task";
 import type { SpeakingFeedback } from "./speaking-feedback";
+import WritingAssessment from "./WritingAssessment";
+import { writingSubmission } from "./writing-task";
+import { isWritingSubmission, writingWords, type WritingFeedback } from "./writing-feedback";
 
 export type Activity =
   | { type: "daily"; day: number; replay?: boolean }
@@ -86,6 +89,7 @@ export type Result = Pick<
   | "diagnostic"
   | "taskMeta"
   | "speakingTask"
+  | "writingSubmission"
 >;
 
 function AnswerSummary({ answers }: { answers: Answer[] }) {
@@ -943,6 +947,7 @@ function OpenExercise({
   onSeen,
   mock = false,
   onSpeakingFeedback,
+  onWritingFeedback,
 }: {
   type: "writing" | "speaking";
   level: Level;
@@ -955,6 +960,7 @@ function OpenExercise({
   onSeen: (key: string) => void;
   mock?: boolean;
   onSpeakingFeedback?: (attemptId: string, value: SpeakingFeedback) => void;
+  onWritingFeedback?: (attemptId: string, value: WritingFeedback) => void;
 }) {
   const [index, setIndex] = useState(0);
   const [text, setText] = useState("");
@@ -965,6 +971,7 @@ function OpenExercise({
   const [audioBusy, setAudioBusy] = useState(false);
   const [attemptId, setAttemptId] = useState<string>();
   const [speakingFeedback, setSpeakingFeedback] = useState<SpeakingFeedback>();
+  const [writingFeedback, setWritingFeedback] = useState<WritingFeedback>();
   const speakingPlayer = useRef<HTMLAudioElement>(null);
   const quest = useQuestEffects();
   const current = tasks[index];
@@ -988,13 +995,14 @@ function OpenExercise({
         `${type === "writing" ? "Writing" : "Speaking"} · Part ${index + 1}`,
       )
     : current;
-  const count = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const count = writingWords(text);
   const canSave = task.fields
     ? task.fields.every((_, i) => !!responses[i]?.trim())
     : !!text.trim() || !!audio;
   const responseText = task.fields
     ? task.fields.map((field, i) => `${field.prompt}\n${responses[i] ?? ""}`).join("\n\n")
     : text;
+  const written = type === "writing" ? writingSubmission(task, level, text, responses) : undefined;
   const hasNextPart = mock && index < tasks.length - 1;
   const speakingTask = type === "speaking" && audio ? speakingTaskContext(task, level) : undefined;
   const changeTask = (next: number) => {
@@ -1007,6 +1015,7 @@ function OpenExercise({
     setAudioBusy(false);
     setAttemptId(undefined);
     setSpeakingFeedback(undefined);
+    setWritingFeedback(undefined);
   };
   return (
     <div className="activity-card open-exercise">
@@ -1088,7 +1097,7 @@ function OpenExercise({
         <div className="writing-fields">
           {task.fields.map((field, i) => {
             const value = responses[i] ?? "";
-            const words = value.trim() ? value.trim().split(/\s+/).length : 0;
+            const words = writingWords(value);
             return (
               <div key={field.prompt}>
                 <label className="field-label" htmlFor={`response-${i}`} lang="en">
@@ -1100,6 +1109,7 @@ function OpenExercise({
                   rows={field.max <= 5 ? 2 : field.max > 80 ? 6 : 3}
                   aria-describedby={`count-${i}`}
                   placeholder="Write in English…"
+                  maxLength={6000}
                   value={value}
                   onChange={(event) =>
                     setResponses(
@@ -1128,6 +1138,7 @@ function OpenExercise({
             id="response"
             readOnly={submitted}
             rows={type === "writing" ? 7 : 4}
+            maxLength={type === "writing" ? 6000 : undefined}
             placeholder="Write in English…"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -1175,6 +1186,15 @@ function OpenExercise({
                 onSpeakingFeedback(attemptId, report);
               }}
             />
+          )}
+          {written && isWritingSubmission(written) && attemptId && !mock && !diagnostic && onWritingFeedback && (
+            <WritingAssessment submission={written} report={writingFeedback} onReport={(report) => {
+              setWritingFeedback(report);
+              onWritingFeedback(attemptId, report);
+            }} />
+          )}
+          {written && (mock || diagnostic) && (
+            <p className="metadata">Sau khi hoàn thành, mở bài trong Báo cáo &amp; dữ liệu để chấm Writing.</p>
           )}
           {audio && (mock || diagnostic) && (
             <p className="metadata">Sau khi hoàn thành, mở bản thu trong Báo cáo &amp; dữ liệu để chấm Speaking.</p>
@@ -1231,6 +1251,7 @@ function OpenExercise({
                 audio,
                 taskMeta: task.meta,
                 speakingTask,
+                writingSubmission: isWritingSubmission(written) ? written : undefined,
               });
               setAttemptId(saved || undefined);
               setSubmitted(true);
@@ -1297,7 +1318,10 @@ function DiagnosticExercise({
   function finish(items: ProductiveResult[], recording = audio) {
     const diagnostic: Diagnostic = { version: 1, mode: variant, objective, productive: items };
     setReport(diagnostic);
+    const written = items.find((item) => item.skill === "writing" && item.evidence === "written");
+    const submission = written?.text ? writingSubmission(writingBank[written.level], written.level, written.text) : undefined;
     onSave({
+      writingSubmission: isWritingSubmission(submission) ? submission : undefined,
       title: variant === "quick" ? "Chẩn đoán nhanh" : "Chẩn đoán đầy đủ",
       diagnostic,
       answers,
@@ -1502,6 +1526,7 @@ export default function Study({
   gameMode,
   motion,
   onSpeakingFeedback,
+  onWritingFeedback,
 }: {
   activity: Activity;
   target: Level;
@@ -1520,6 +1545,7 @@ export default function Study({
   gameMode: boolean;
   motion: boolean;
   onSpeakingFeedback: (attemptId: string, value: SpeakingFeedback) => void;
+  onWritingFeedback: (attemptId: string, value: WritingFeedback) => void;
 }) {
   useEffect(() => {
     if (gameMode && motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) warmQuestEffects();
@@ -1581,6 +1607,7 @@ export default function Study({
         nextLabel={mock ? nextLabel : "Luyện đề mới"}
         mock={mock}
         onSpeakingFeedback={onSpeakingFeedback}
+        onWritingFeedback={onWritingFeedback}
       />
     );
   }

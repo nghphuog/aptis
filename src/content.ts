@@ -1254,27 +1254,3 @@ export const speaking: Record<Level, OpenTask[]> = {
     },
   ],
 };
-
-export const wordPairs = [
-  ["meet a deadline", "hoàn thành đúng hạn"],
-  ["cut down on", "cắt giảm"],
-  ["wind down", "thả lỏng"],
-  ["take initiative", "chủ động"],
-  ["take into account", "cân nhắc"],
-  ["set a goal", "đặt mục tiêu"],
-];
-
-export const puzzles = [
-  {
-    answer: ["Small steps", "help you", "make progress", "every day."],
-    hint: "Những bước nhỏ giúp bạn tiến bộ mỗi ngày.",
-  },
-  {
-    answer: ["We can", "meet the deadline", "if we", "work together."],
-    hint: "Chúng ta có thể hoàn thành đúng hạn nếu làm việc cùng nhau.",
-  },
-  {
-    answer: ["I usually", "read a book", "to wind down", "before bed."],
-    hint: "Tôi thường đọc sách để thư giãn trước khi đi ngủ.",
-  },
-];

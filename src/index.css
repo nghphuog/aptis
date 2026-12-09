@@ -2796,3 +2796,86 @@ audio {
     grid-template-columns: 1fr;
   }
 }
+
+.relax-heading {
+  margin-bottom: 14px;
+}
+.relax-hero .button {
+  margin-top: 12px;
+}
+.relax-games {
+  margin-top: 20px;
+}
+.relax-games .section-heading {
+  flex-wrap: wrap;
+  gap: 5px 12px;
+}
+.relax-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.relax-card .text-button {
+  min-height: 42px;
+}
+.relax-stage {
+  display: grid;
+  gap: 12px;
+}
+.relax-stage-picker,
+.relax-round-progress,
+.relax-answers {
+  display: grid;
+  gap: 5px;
+}
+.relax-stage-picker {
+  color: var(--muted);
+  font-size: 12px;
+}
+.relax-stage-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.relax-round-progress progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--accent-deep);
+}
+.relax-prompt {
+  padding: 9px;
+  background: var(--reading);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-weight: 600;
+}
+.relax-stage .game-token {
+  min-height: 44px;
+  font-size: 13px;
+}
+.relax-complete {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--sage-bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.relax-complete p {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--sage-text);
+  font-weight: 650;
+}
+.relax-complete .between {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .relax-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

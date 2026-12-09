@@ -657,7 +657,12 @@ export const writingBank: Record<Level, OpenTask> = {
     title: "Community club discussion",
     limit: "30–40 từ mỗi ý",
     prompt:
-      "You are joining a community club’s online discussion. Write a short reply to each question: 1) What activity do you enjoy in your neighbourhood? 2) When is a good time for the club to meet? 3) How could the club help new members feel welcome?",
+      "You are joining a community club’s online discussion. Write a short reply to each of the three questions.",
+    fields: [
+      { prompt: "What activity do you enjoy in your neighbourhood?", min: 30, max: 40 },
+      { prompt: "When is a good time for the club to meet?", min: 30, max: 40 },
+      { prompt: "How could the club help new members feel welcome?", min: 30, max: 40 },
+    ],
     guide: "Trả lời từng ý, thêm một lý do hoặc ví dụ cho mỗi câu. Giữ giọng điệu thân thiện.",
     phrases: [
       "I often go to…",
@@ -671,7 +676,11 @@ export const writingBank: Record<Level, OpenTask> = {
     title: "Write informally and formally",
     limit: "40–50 từ + 120–150 từ",
     prompt:
-      "Your volunteer group has moved its spring event from Saturday to a weekday morning. Write an informal message to a friend in the group explaining how you feel and what you plan to do. Then write a formal email to the organiser explaining the impact and suggesting two practical alternatives.",
+      "Your volunteer group has moved its spring event from Saturday to a weekday morning. Write to a friend and to the organiser.",
+    fields: [
+      { prompt: "Message to a friend. Explain how you feel and what you plan to do.", min: 40, max: 50 },
+      { prompt: "Formal email to the organiser. Explain the impact and suggest two practical alternatives.", min: 120, max: 150 },
+    ],
     guide:
       "Tách rõ hai phần. Tin nhắn dùng giọng tự nhiên; email trình bày hệ quả và hai phương án cụ thể, lịch sự.",
     phrases: ["I was hoping to…", "I am writing regarding…", "An alternative would be to…"],

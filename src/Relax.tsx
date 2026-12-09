@@ -3,6 +3,8 @@ import {
   Check,
   Flower2,
   Leaf,
+  MapPin,
+  MessageCircle,
   Pause,
   Play,
   Puzzle,
@@ -13,7 +15,10 @@ import {
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import ReorderPieces from "./ReorderPieces";
 import AnswerFeedback from "./AnswerFeedback";
-import { puzzles, wordPairs } from "./content";
+import {
+  dialogueStages, gardenStages, phraseStages, puzzleStages, type RelaxChoice,
+} from "./relax-bank";
+import { useGameSound } from "./GameSound";
 import { Dialog, IconBox } from "./ui";
 
 const patterns = { "4–4–4": [4, 4, 4], "4–7–8": [4, 7, 8] } as const;
@@ -128,55 +133,46 @@ function shuffled<T>(items: readonly T[]): T[] {
   return result;
 }
 
-function WordGarden({ onDone }: { onDone: () => void }) {
-  const [round, setRound] = useState(() => shuffled(wordPairs).slice(0, 4));
-  const [meanings, setMeanings] = useState(() => shuffled(round.map((_, i) => i)));
+const gameStages = { garden: gardenStages, puzzle: puzzleStages, phrases: phraseStages, dialogue: dialogueStages };
+type GameMode = keyof typeof gameStages;
+export type BreakMode = "breathing" | GameMode;
+
+function WordGarden({ items, onDone }: { items: (typeof gardenStages)[number]["items"]; onDone: () => void }) {
+  const [meanings] = useState(() => shuffled(items.map((_, i) => i)));
   const [selected, setSelected] = useState<number>();
   const [matched, setMatched] = useState<number[]>([]);
-  const [message, setMessage] = useState("Chọn một từ bên trái, sau đó chọn nghĩa bên phải.");
   const [reaction, setReaction] = useState<{ id: number; correct: boolean }>();
+  const play = useGameSound();
   function match(index: number) {
     if (selected === undefined || matched.includes(index)) return;
-    setReaction((previous) => ({ id: (previous?.id ?? 0) + 1, correct: index === selected }));
-    if (index !== selected) {
-      setMessage("Cặp này chưa đúng. Thử chọn nghĩa khác nhé.");
-      return;
-    }
+    const correct = index === selected;
+    setReaction((previous) => ({ id: (previous?.id ?? 0) + 1, correct }));
+    play(correct ? "correct" : "retry");
+    if (!correct) return;
     const next = [...matched, index];
     setMatched(next);
     setSelected(undefined);
-    if (next.length === round.length) {
-      setMessage("Khu vườn đã nở hoa! Bạn đã ghép đúng tất cả.");
-      onDone();
-    } else setMessage("Một cặp đúng! Hãy chọn từ tiếp theo.");
+    if (next.length === items.length) onDone();
   }
-  function reset() {
-    const next = shuffled(wordPairs).slice(0, 4);
-    setRound(next);
-    setMeanings(shuffled(next.map((_, i) => i)));
-    setMatched([]);
-    setSelected(undefined);
-    setMessage("Chọn một từ bên trái, sau đó chọn nghĩa bên phải.");
-    setReaction(undefined);
-  }
+
   return (
     <div className="mini-game">
       <div className="garden-visual" aria-hidden="true">
-        {Array.from({ length: 4 }, (_, i) =>
-          i < matched.length ? (
-            <Flower2 key={i} className="flower-grown" size={27 + i * 4} />
-          ) : (
-            <Sprout key={i} size={23 + i * 2} />
-          ),
-        )}
+        {items.map(([word], i) => i < matched.length
+          ? <Flower2 key={word} className="flower-grown" size={27 + i * 4} />
+          : <Sprout key={word} size={23 + i * 2} />)}
       </div>
+      <p className="metadata">Đã ghép {matched.length}/{items.length} cặp</p>
       {reaction ? (
-        <AnswerFeedback key={reaction.id} correct={reaction.correct}><p>{message}</p></AnswerFeedback>
-      ) : <p className="game-message" role="status">{message}</p>}
+        <AnswerFeedback key={reaction.id} correct={reaction.correct}>
+          <p>{reaction.correct ? "Một cặp đúng!" : "Thử chọn nghĩa khác nhé."}</p>
+        </AnswerFeedback>
+      ) : <p className="game-message">Chọn một từ, sau đó chọn nghĩa tương ứng.</p>}
       <div className="match-columns">
-        <div>
-          {round.map(([word], i) => (
+        <div role="group" aria-label="Cụm từ tiếng Anh">
+          {items.map(([word], i) => (
             <button
+              type="button"
               key={word}
               className={`game-token ${selected === i ? "token-active" : ""} ${matched.includes(i) ? "token-matched" : ""}`}
               lang="en"
@@ -185,77 +181,98 @@ function WordGarden({ onDone }: { onDone: () => void }) {
               onClick={() => setSelected(i)}
             >
               {word}
-              {matched.includes(i) && <Check size={15} />}
+              {matched.includes(i) && <Check size={15} aria-hidden="true" />}
             </button>
           ))}
         </div>
-        <div>
+        <div role="group" aria-label="Nghĩa tiếng Việt">
           {meanings.map((i) => (
             <button
-              key={round[i][1]}
+              type="button"
+              key={items[i][1]}
               className={`game-token ${matched.includes(i) ? "token-matched" : ""}`}
               disabled={selected === undefined || matched.includes(i)}
               onClick={() => match(i)}
             >
-              {round[i][1]}
-              {matched.includes(i) && <Check size={15} />}
+              {items[i][1]}
+              {matched.includes(i) && <Check size={15} aria-hidden="true" />}
             </button>
           ))}
         </div>
-      </div>
-      <div className="center-actions">
-        <button className="button button-secondary" onClick={reset}>
-          <RotateCcw size={16} /> Ván mới
-        </button>
       </div>
     </div>
   );
 }
 
-function SentencePuzzle({ onDone }: { onDone: () => void }) {
+function RoundProgress({ answered, total }: { answered: number; total: number }) {
+  return (
+    <div className="relax-round-progress">
+      <span className="metadata">Đã hoàn thành {answered}/{total} câu</span>
+      <progress value={answered} max={total} aria-label="Tiến độ màn chơi" />
+    </div>
+  );
+}
+
+function SentencePuzzle({ items, onDone }: { items: (typeof puzzleStages)[number]["items"]; onDone: () => void }) {
   const [index, setIndex] = useState(0);
-  const puzzle = puzzles[index];
-  const [tokens, setTokens] = useState(() => shuffled(puzzles[0].answer));
+  const play = useGameSound();
+  return (
+    <>
+      <SentencePrompt key={index} item={items[index]} index={index} total={items.length}
+        onAnswer={(correct) => {
+          play(correct ? "correct" : "retry");
+          if (correct && index === items.length - 1) onDone();
+        }}
+        onNext={index < items.length - 1 ? () => setIndex(index + 1) : undefined}
+      />
+    </>
+  );
+}
+
+function SentencePrompt({
+  item, index, total, onAnswer, onNext,
+}: {
+  item: (typeof puzzleStages)[number]["items"][number];
+  index: number;
+  total: number;
+  onAnswer: (correct: boolean) => void;
+  onNext?: () => void;
+}) {
+  const [tokens] = useState(() => {
+    const mixed = shuffled(item.pieces);
+    if (mixed.every((piece, i) => piece === item.pieces[i])) mixed.push(mixed.shift()!);
+    return mixed;
+  });
   const [chosen, setChosen] = useState<number[]>([]);
   const [status, setStatus] = useState<"play" | "retry" | "done">("play");
   const [checks, setChecks] = useState(0);
-  function next() {
-    const nextIndex = (index + 1) % puzzles.length;
-    setIndex(nextIndex);
-    setTokens(shuffled(puzzles[nextIndex].answer));
-    setChosen([]);
-    setStatus("play");
-  }
-  function check() {
-    setChecks((count) => count + 1);
-    if (puzzle.answer.every((part, i) => part === tokens[chosen[i]])) {
-      setStatus("done");
-      onDone();
-    } else setStatus("retry");
-  }
+  const solved = status === "done";
   return (
     <div className="mini-game sentence-game">
-      <p className="grammar-note"><strong>Gợi ý</strong> {puzzle.hint}</p>
-      <ReorderPieces pieces={tokens} order={chosen} locked={status === "done"} compact onChange={(order) => {
+      <RoundProgress answered={index + Number(solved)} total={total} />
+      <p className="grammar-note"><strong>Ghép câu tiếng Anh</strong> {item.hint}</p>
+      <ReorderPieces pieces={tokens} order={chosen} locked={solved} compact onChange={(order) => {
         setChosen(order);
         setStatus("play");
       }} />
       {status !== "play" && (
-        <AnswerFeedback key={checks} correct={status === "done"}>
-          <p>{status === "done" ? "Bạn đã ghép được một câu hoàn chỉnh." : "Thử đặt lại các mảnh rồi kiểm tra lần nữa."}</p>
+        <AnswerFeedback key={checks} correct={solved}>
+          {solved ? <p lang="en">{item.pieces.join(" ")}</p> : <p>Thử đổi vị trí các mảnh ghép rồi kiểm tra lại.</p>}
         </AnswerFeedback>
       )}
       <div className="center-actions">
-        {status === "done" ? (
-          <button className="button button-primary" onClick={next}>
+        {solved ? onNext && (
+          <button type="button" className="button button-primary" onClick={onNext}>
             Câu tiếp theo <ArrowRight size={16} />
           </button>
         ) : (
-          <button
-            className="button button-primary"
-            disabled={chosen.length !== tokens.length}
-            onClick={check}
-          >
+          <button type="button" className="button button-primary" disabled={chosen.length !== tokens.length}
+            onClick={() => {
+              const correct = item.pieces.every((piece, i) => piece === tokens[chosen[i]]);
+              setChecks((count) => count + 1);
+              setStatus(correct ? "done" : "retry");
+              onAnswer(correct);
+            }}>
             Kiểm tra <Check size={16} />
           </button>
         )}
@@ -264,41 +281,127 @@ function SentencePuzzle({ onDone }: { onDone: () => void }) {
   );
 }
 
-export type BreakMode = "breathing" | "garden" | "puzzle";
+function ChoiceGame({ items, onDone }: { items: readonly RelaxChoice[]; onDone: () => void }) {
+  const play = useGameSound();
+  const [options] = useState(() => items.map((item) => shuffled(item.options)));
+  const [index, setIndex] = useState(0);
+  const [wrong, setWrong] = useState<string[]>([]);
+  const [solved, setSolved] = useState(false);
+  const item = items[index];
+  return (
+    <div className="mini-game">
+      <RoundProgress answered={index + Number(solved)} total={items.length} />
+      <p className="relax-prompt" lang="en">{item.prompt}</p>
+      <div className="relax-answers" role="group" aria-label="Đáp án">
+        {options[index].map((option) => (
+          <button className={`game-token${solved && option === item.options[0] ? " token-matched" : ""}`}
+            type="button" key={option} lang="en" disabled={solved || wrong.includes(option)} onClick={() => {
+              const correct = option === item.options[0];
+              play(correct ? "correct" : "retry");
+              if (!correct) {
+                setWrong([...wrong, option]);
+                return;
+              }
+              setSolved(true);
+              if (index === items.length - 1) onDone();
+            }}>
+            {option}
+            {solved && option === item.options[0] && <Check size={16} aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+      {solved ? <AnswerFeedback correct><p>{item.explanation}</p></AnswerFeedback>
+        : wrong.length > 0 && <AnswerFeedback key={wrong.length} correct={false}><p>Thử lựa chọn khác nhé.</p></AnswerFeedback>}
+      {solved && index < items.length - 1 && (
+        <div className="center-actions">
+          <button type="button" className="button button-primary" onClick={() => {
+            setIndex(index + 1);
+            setWrong([]);
+            setSolved(false);
+          }}>Câu tiếp theo <ArrowRight size={16} /></button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const breakInfo = {
   breathing: {
-    icon: Wind,
-    tone: "sage",
-    title: "Thở 60 giây",
-    description: "Một phút để thả lỏng vai và đưa sự chú ý về hơi thở.",
-    meta: "1 phút",
-    cta: "Bắt đầu thở",
+    icon: Wind, tone: "sage", title: "Thở 60 giây",
+    description: "Một phút để thả lỏng vai và tập trung vào hơi thở.", cta: "Bắt đầu thở",
   },
   garden: {
-    icon: Sprout,
-    tone: "amber",
-    title: "Word Garden",
-    description: "Ghép từ tiếng Anh với nghĩa tiếng Việt và nhìn khu vườn nở hoa.",
-    meta: "Không giới hạn giờ",
-    cta: "Chơi ghép từ",
+    icon: Sprout, tone: "sage", title: "Word Garden",
+    description: "Ghép cụm từ tiếng Anh với nghĩa tiếng Việt theo từng chủ đề.", cta: "Chơi ghép từ",
   },
   puzzle: {
-    icon: Puzzle,
-    tone: "lilac",
-    title: "Sentence Puzzle",
-    description: "Sắp xếp các mảnh ghép thành câu. Không vội, thử bao nhiêu lần cũng được.",
-    meta: "Không giới hạn giờ",
-    cta: "Chơi xếp câu",
+    icon: Puzzle, tone: "lilac", title: "Sentence Puzzle",
+    description: "Kéo hoặc bấm vào các mảnh để xếp thành câu.", cta: "Chơi xếp câu",
+  },
+  phrases: {
+    icon: MapPin, tone: "amber", title: "Phrase Trail",
+    description: "Điền từ vào chỗ trống để luyện các cụm từ thường gặp.", cta: "Chơi điền từ",
+  },
+  dialogue: {
+    icon: MessageCircle, tone: "blue", title: "Everyday English",
+    description: "Chọn cách hồi đáp phù hợp trong những cuộc trò chuyện hằng ngày.", cta: "Chơi hội thoại",
   },
 };
 
-export function BreakDialog({
-  mode,
-  onClose,
-  onDone,
-  onSwitch,
-}: {
+function StagedGame({ mode, onDone }: { mode: GameMode; onDone: () => void }) {
+  const [stage, setStage] = useState(0);
+  const [replay, setReplay] = useState(0);
+  const [completed, setCompleted] = useState<number[]>([]);
+  const [finished, setFinished] = useState(false);
+  const stages = gameStages[mode];
+  const next = stage + 1;
+  function start(index: number) {
+    setStage(index);
+    setFinished(false);
+    setReplay((count) => count + 1);
+  }
+  function finish() {
+    setFinished(true);
+    setCompleted((seen) => seen.includes(stage) ? seen : [...seen, stage]);
+    onDone();
+  }
+  return (
+    <div className="relax-stage">
+      <label className="relax-stage-picker">
+        <span>Chọn màn</span>
+        <select value={stage} onChange={(event) => start(Number(event.target.value))}>
+          {stages.map(({ name }, index) => (
+            <option key={name} value={index}>
+              {index + 1}. {name}{completed.includes(index) ? " · Hoàn thành" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div key={replay}>
+        {mode === "garden" ? <WordGarden items={gardenStages[stage].items} onDone={finish} />
+          : mode === "puzzle" ? <SentencePuzzle items={puzzleStages[stage].items} onDone={finish} />
+          : <ChoiceGame items={gameStages[mode][stage].items} onDone={finish} />}
+      </div>
+      {finished && (
+        <div className="relax-complete">
+          <p role="status"><Check size={16} aria-hidden="true" /> Hoàn thành màn · {completed.length}/{stages.length} màn đã chơi</p>
+          <div className="between">
+            <button type="button" className="button button-quiet" onClick={() => start(stage)}>
+              <RotateCcw size={16} /> Chơi lại màn
+            </button>
+            {next < stages.length && (
+              <button type="button" className="button button-primary" onClick={() => start(next)}>
+                Màn tiếp theo <ArrowRight size={16} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BreakDialog({ mode, onClose, onDone, onSwitch }: {
   mode: BreakMode;
   onClose: () => void;
   onDone: () => void;
@@ -309,46 +412,33 @@ export function BreakDialog({
       {onSwitch && (
         <div className="chips break-tabs" aria-label="Chọn hoạt động nghỉ">
           {(Object.keys(breakInfo) as BreakMode[]).map((item) => (
-            <button
-              key={item}
-              className={item === mode ? "chip-active" : ""}
-              aria-pressed={item === mode}
-              onClick={() => onSwitch(item)}
-            >
+            <button type="button" key={item} className={item === mode ? "chip-active" : ""}
+              aria-pressed={item === mode} onClick={() => onSwitch(item)}>
               {breakInfo[item].title}
             </button>
           ))}
         </div>
       )}
-      {mode === "breathing" ? (
-        <Breathing onDone={onDone} />
-      ) : mode === "garden" ? (
-        <WordGarden onDone={onDone} />
-      ) : (
-        <SentencePuzzle onDone={onDone} />
-      )}
+      {mode === "breathing" ? <Breathing onDone={onDone} /> : <StagedGame key={mode} mode={mode} onDone={onDone} />}
     </Dialog>
   );
 }
 
+const games = Object.keys(gameStages) as GameMode[];
+
 export default function Relax({ onOpen }: { onOpen: (mode: BreakMode) => void }) {
   return (
     <>
-      <header className="page-heading">
-        <span className="eyebrow">
-          <Leaf size={15} /> KHOẢNG NGHỈ NHỎ
-        </span>
+      <header className="page-heading relax-heading">
         <h1>Thư giãn</h1>
-        <p>Nghỉ ngơi cũng là một phần của việc học.</p>
       </header>
       <div className="relax-hero">
         <div>
-          <span className="eyebrow">HỌC THEO NHỊP CỦA BẠN</span>
-          <h2>Dừng một chút, thở một chút.</h2>
-          <p>
-            Không có đồng hồ đếm ngược bắt buộc, không cần điểm số. Chọn một hoạt động khiến bạn
-            thấy dễ chịu ngay lúc này.
-          </p>
+          <h2>Thở 60 giây</h2>
+          <p>{breakInfo.breathing.description}</p>
+          <button type="button" className="button button-primary" onClick={() => onOpen("breathing")}>
+            <Wind size={17} aria-hidden="true" /> {breakInfo.breathing.cta}
+          </button>
         </div>
         <div className="relax-decoration" aria-hidden="true">
           <Leaf size={106} strokeWidth={0.65} />
@@ -356,23 +446,30 @@ export default function Relax({ onOpen }: { onOpen: (mode: BreakMode) => void })
           <div />
         </div>
       </div>
-      <div className="relax-grid">
-        {(Object.entries(breakInfo) as [BreakMode, (typeof breakInfo)[BreakMode]][]).map(
-          ([mode, item]) => (
-            <article className="relax-card surface" key={mode}>
-              <IconBox tone={item.tone}>
-                <item.icon size={22} />
-              </IconBox>
-              <span className="metadata">{item.meta}</span>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-              <button className="text-button" onClick={() => onOpen(mode)}>
-                {item.cta} <ArrowRight size={16} />
-              </button>
-            </article>
-          ),
-        )}
-      </div>
+      <section aria-labelledby="relax-games-title" className="relax-games">
+        <div className="section-heading">
+          <h2 id="relax-games-title">Chơi nhẹ với tiếng Anh</h2>
+          <span className="metadata">Chơi theo nhịp của bạn</span>
+        </div>
+        <div className="relax-grid">
+          {games.map((mode) => {
+            const item = breakInfo[mode];
+            const stages = gameStages[mode];
+            const count = stages.reduce((sum, stage) => sum + stage.items.length, 0);
+            return (
+              <article className="relax-card surface" key={mode}>
+                <IconBox tone={item.tone}><item.icon size={22} /></IconBox>
+                <span className="metadata">{stages.length} màn · {count} {mode === "garden" ? "cặp từ" : "câu"}</span>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+                <button className="text-button" type="button" onClick={() => onOpen(mode)}>
+                  {item.cta} <ArrowRight size={16} />
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </>
   );
 }

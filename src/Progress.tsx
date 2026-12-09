@@ -21,6 +21,9 @@ import SkillInsights from "./SkillInsights";
 import { TheoryLink } from "./Knowledge";
 import { questionTheory } from "./knowledge-data";
 import SpeakingAssessment from "./SpeakingAssessment";
+import WritingAssessment from "./WritingAssessment";
+import { savedWritingSubmission } from "./writing-task";
+import { isWritingSubmission, writingTotal, type WritingFeedback } from "./writing-feedback";
 import { savedSpeakingTask } from "./speaking-task";
 import { speakingTotal, type SpeakingFeedback } from "./speaking-feedback";
 import {
@@ -224,6 +227,9 @@ function SavedSpeakingRecording({ attempt, onReport }: {
 }
 
 function attemptSummary(attempt: Attempt) {
+  if (attempt.writingFeedback && !attempt.speakingFeedback) {
+    return `Writing ${writingTotal(attempt.writingFeedback)}/100`;
+  }
   if (attempt.speakingFeedback) {
     const score = speakingTotal(attempt.speakingFeedback);
     return score === undefined ? "Có nhận xét Nói" : `Speaking ${score}/100`;
@@ -236,6 +242,7 @@ export default function Progress({
   level,
   onAssessment,
   onSpeakingFeedback,
+  onWritingFeedback,
   onPractice,
   onLesson,
   onReview,
@@ -248,6 +255,7 @@ export default function Progress({
   level: Level;
   onAssessment: () => void;
   onSpeakingFeedback: (id: string, value: SpeakingFeedback) => void;
+  onWritingFeedback: (id: string, value: WritingFeedback) => void;
   onPractice: (skill: Skill, level: Level) => void;
   onLesson: (day: number) => void;
   onReview: (item: ReviewItem) => void;
@@ -441,50 +449,57 @@ export default function Progress({
           ) : (
             <>
               <div className="history-list">
-                {progress.attempts.slice(0, historySize).map((attempt) => (
-                  <details className="answer-detail" key={attempt.id}>
-                    <summary>
-                      <div>
-                        <strong>{attempt.title}</strong>
-                        <p className="metadata">
-                          {formatDay(attempt.date)} ·{" "}
-                          {attempt.diagnostic
-                            ? "Báo cáo kỹ năng"
-                            : attempt.type === "placement"
-                              ? "Bản cũ"
-                              : attempt.level}{" "}
-                          · {Math.max(1, Math.round(attempt.seconds / 60))} phút
-                        </p>
+                {progress.attempts.slice(0, historySize).map((attempt) => {
+                  const writing = savedWritingSubmission(attempt);
+                  return (
+                    <details className="answer-detail" key={attempt.id}>
+                      <summary>
+                        <div>
+                          <strong>{attempt.title}</strong>
+                          <p className="metadata">
+                            {formatDay(attempt.date)} ·{" "}
+                            {attempt.diagnostic
+                              ? "Báo cáo kỹ năng"
+                              : attempt.type === "placement"
+                                ? "Bản cũ"
+                                : attempt.level}{" "}
+                            · {Math.max(1, Math.round(attempt.seconds / 60))} phút
+                          </p>
+                        </div>
+                        <span className="history-score">
+                          {attemptSummary(attempt)}
+                        </span>
+                        <ChevronRight className="detail-chevron" size={16} />
+                      </summary>
+                      <div className="answer-detail-content">
+                        {attempt.diagnostic && (
+                          <AssessmentReport report={attempt.diagnostic} compact />
+                        )}
+                        {attempt.diagnostic?.productive.map(
+                          (item) =>
+                            item.text && (
+                              <div key={item.skill}>
+                                <strong>
+                                  {item.skill === "writing" ? "Bài viết" : "Ghi chú phần Nói"}
+                                </strong>
+                                <p className="attempt-text">{item.text}</p>
+                              </div>
+                            ),
+                        )}
+                        {attempt.text && <p className="attempt-text">{attempt.text}</p>}
+                        {attempt.checklist && (
+                          <p>Tự đánh giá: {attempt.checklist.join(", ") || "Chưa chọn tiêu chí"}</p>
+                        )}
+                        {attempt.audio && <SavedSpeakingRecording attempt={attempt} onReport={onSpeakingFeedback} />}
+                        {writing && isWritingSubmission(writing) && (
+                          <WritingAssessment submission={writing} report={attempt.writingFeedback}
+                            onReport={(value) => onWritingFeedback(attempt.id, value)} />
+                        )}
+                        {attempt.answers && <AnswerSummary answers={attempt.answers} />}
                       </div>
-                      <span className="history-score">
-                        {attemptSummary(attempt)}
-                      </span>
-                      <ChevronRight className="detail-chevron" size={16} />
-                    </summary>
-                    <div className="answer-detail-content">
-                      {attempt.diagnostic && (
-                        <AssessmentReport report={attempt.diagnostic} compact />
-                      )}
-                      {attempt.diagnostic?.productive.map(
-                        (item) =>
-                          item.text && (
-                            <div key={item.skill}>
-                              <strong>
-                                {item.skill === "writing" ? "Bài viết" : "Ghi chú phần Nói"}
-                              </strong>
-                              <p className="attempt-text">{item.text}</p>
-                            </div>
-                          ),
-                      )}
-                      {attempt.text && <p className="attempt-text">{attempt.text}</p>}
-                      {attempt.checklist && (
-                        <p>Tự đánh giá: {attempt.checklist.join(", ") || "Chưa chọn tiêu chí"}</p>
-                      )}
-                      {attempt.audio && <SavedSpeakingRecording attempt={attempt} onReport={onSpeakingFeedback} />}
-                      {attempt.answers && <AnswerSummary answers={attempt.answers} />}
-                    </div>
-                  </details>
-                ))}
+                    </details>
+                  );
+                })}
               </div>
               {historySize < progress.attempts.length && (
                 <button

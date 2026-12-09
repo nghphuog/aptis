@@ -57,6 +57,7 @@ import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
 import { GameSoundContext, useGameAudio } from "./GameSound";
 import type { SpeakingFeedback } from "./speaking-feedback";
+import type { WritingFeedback } from "./writing-feedback";
 import { geminiKeyStatus, OpenGeminiSettings } from "./speaking-client";
 
 const ProgressPage = lazy(() => import("./Progress"));
@@ -214,7 +215,7 @@ function Settings({
         </label>
       </div>
       <fieldset className="settings-field gemini-settings" disabled={working}>
-        <legend>Gemini cho Speaking</legend>
+        <legend>Gemini cho Speaking và Writing</legend>
         <div className="between">
           <label className="field-label" htmlFor={keyId}>Khóa Gemini API</label>
           <span className="metadata" role="status">
@@ -237,7 +238,7 @@ function Settings({
           />
         </div>
         <p className="metadata" id={`${keyId}-hint`}>
-          Khóa lưu trong trình duyệt này tối đa 30 ngày. Khi bấm chấm, Bloom gửi bản thu và đề tới
+          Khóa lưu trong trình duyệt này tối đa 30 ngày. Khi bấm chấm, Bloom gửi bài làm và đề tới
           Google. Với gói miễn phí, Google có thể dùng dữ liệu gửi lên để cải thiện dịch vụ.
         </p>
         <div className="between gemini-settings-actions">
@@ -639,6 +640,12 @@ export default function App() {
       attempts: current.attempts.map((attempt) => attempt.id === attemptId ? { ...attempt, speakingFeedback } : attempt),
     }));
   }
+  function saveWritingFeedback(attemptId: string, writingFeedback: WritingFeedback) {
+    setProgress((current) => ({
+      ...current,
+      attempts: current.attempts.map((attempt) => attempt.id === attemptId ? { ...attempt, writingFeedback } : attempt),
+    }));
+  }
   function reviewItem(item: ReviewItem) {
     setProgress((current) => ({
       ...current,
@@ -873,6 +880,7 @@ export default function App() {
                 onFocus={() => setFocus(!focus)}
                 onSave={saveResult}
                 onSpeakingFeedback={saveSpeakingFeedback}
+                onWritingFeedback={saveWritingFeedback}
                 onExit={() => go(view)}
                 onBreak={() => setBreakMode("breathing")}
                 onReport={() => go("tien-do")}
@@ -934,6 +942,7 @@ export default function App() {
                 progress={progress}
                 onAssessment={() => start({ type: "placement" }, "tien-do")}
                 onSpeakingFeedback={saveSpeakingFeedback}
+                onWritingFeedback={saveWritingFeedback}
                 onPractice={(skill, level) => start({ type: skill, level }, "luyen-section")}
                 onLesson={startDaily}
                 onReview={reviewItem}

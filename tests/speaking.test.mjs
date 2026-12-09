@@ -97,7 +97,7 @@ test("the compiled speaking handler loads with Node's runtime module resolution"
   const out = await mkdtemp(join(tmpdir(), "bloom-speaking-"));
   try {
     await writeFile(join(out, "package.json"), '{"type":"module"}');
-    for (const path of ["api/speaking-feedback", "src/speaking-feedback"]) {
+    for (const path of ["api/speaking-feedback", "src/speaking-feedback", "src/writing-feedback"]) {
       const source = await readFile(new URL(`../${path}.ts`, import.meta.url), "utf8");
       const destination = join(out, `${path}.js`);
       await mkdir(dirname(destination), { recursive: true });
@@ -230,4 +230,53 @@ test("speaking reports restore with audio in existing backup format", async () =
   assert.equal(attempt.audio.type, "audio/wav");
   assert.equal(attempt.speakingTask.prompt, task.prompt);
   assert.equal(speakingTotal(attempt.speakingFeedback), 75);
+});
+
+test("Writing uses the Gemini cookie and returns grounded corrections with separate response notes", async (t) => {
+  const { isWritingFeedback, writingTotal } = await server.ssrLoadModule("/src/writing-feedback.ts");
+  const writing = {
+    ...task,
+    limit: "1–5 từ mỗi ô",
+    parts: [
+      { prompt: "How often?", min: 1, max: 5, answer: "Evry weekday" },
+      { prompt: "Where?", min: 1, max: 5, answer: "At work" },
+    ],
+  };
+  const result = {
+    criteria: Object.fromEntries(
+      ["task", "register", "grammar", "vocabulary", "cohesion", "mechanics"].map((id) =>
+        [id, { score: id === "task" ? 4 : 2, feedback: "Có ví dụ để sửa." }]),
+    ),
+    notes: ["Sửa chính tả.", "Đã trả lời đúng câu hỏi."],
+    priority: "Kiểm tra chính tả.",
+    corrections: [
+      { part: 0, original: "Evry weekday", better: "Every weekday", why: "Thiếu chữ e." },
+      { part: 0, original: "At work", better: "In the office", why: "Không đúng ô." },
+    ],
+  };
+  const requestWriting = (cookie, value = writing) => new Request(localApi, {
+    method: "POST", headers: { cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ writing: value }),
+  });
+  const provider = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(url, `${geminiModel}:generateContent`);
+    assert.equal(init.headers["x-goog-api-key"], testKey);
+    const payload = JSON.parse(init.body);
+    const parts = payload.contents[0].parts;
+    assert.equal(parts.length, 1);
+    assert.deepEqual(JSON.parse(parts[0].text).parts.map((part) => part.words), [2, 2]);
+    assert.equal(payload.generationConfig.responseJsonSchema.properties.notes.type, "array");
+    return geminiResult(result);
+  });
+  assert.equal((await handleSpeakingFeedback(requestWriting(""))).status, 401);
+  assert.equal((await handleSpeakingFeedback(requestWriting(testCookie, { ...writing, parts: [] }))).status, 400);
+  assert.equal(provider.mock.callCount(), 0);
+  const response = await handleSpeakingFeedback(requestWriting(testCookie));
+  assert.equal(response.status, 200);
+  const report = await response.json();
+  assert.ok(isWritingFeedback(report));
+  assert.deepEqual(report.corrections, result.corrections.slice(0, 1));
+  assert.deepEqual(report.notes, result.notes);
+  assert.equal(report.criteria.register.score, null);
+  assert.equal(writingTotal(report), 67);
 });

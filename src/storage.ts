@@ -12,6 +12,8 @@ import {
 import type { Diagnostic } from "./assessment";
 import { isSpeakingFeedback, isSpeakingTask, type SpeakingFeedback, type SpeakingTaskContext } from "./speaking-feedback";
 
+import { isWritingFeedback, isWritingSubmission, type WritingFeedback, type WritingSubmission } from "./writing-feedback";
+
 export type Profile = {
   level: Level;
   placement?: Level | "Pre-B1";
@@ -40,6 +42,8 @@ export type Attempt = {
   taskMeta?: ItemMeta;
   speakingTask?: SpeakingTaskContext;
   speakingFeedback?: SpeakingFeedback;
+  writingSubmission?: WritingSubmission;
+  writingFeedback?: WritingFeedback;
 };
 
 export type ReviewItem = { key: string; question: Question; due: string; step: number };
@@ -327,6 +331,10 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
       ((value.type === "speaking" || value.type === "placement") && isSpeakingTask(value.speakingTask))) &&
     (value.speakingFeedback === undefined ||
       ((value.type === "speaking" || value.type === "placement") && isSpeakingFeedback(value.speakingFeedback))) &&
+    (value.writingSubmission === undefined ||
+      ((value.type === "writing" || value.type === "placement") && isWritingSubmission(value.writingSubmission))) &&
+    (value.writingFeedback === undefined ||
+      ((value.type === "writing" || value.type === "placement") && isWritingFeedback(value.writingFeedback))) &&
     (value.taskMeta === undefined ||
       (isItemMeta(value.taskMeta) && value.taskMeta.skill === value.type)) &&
     (value.diagnostic === undefined ||
