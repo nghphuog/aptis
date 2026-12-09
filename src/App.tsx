@@ -57,7 +57,8 @@ import SectionCards from "./SectionCards";
 import { learningHistory, questionKey } from "./learning-history";
 import { GameSoundContext, useGameAudio } from "./GameSound";
 import type { SpeakingFeedback } from "./speaking-feedback";
-import type { WritingFeedback } from "./writing-feedback";
+import type { WritingFeedback, WritingRevision } from "./writing-feedback";
+import { examForm } from "./exam-id";
 import { geminiKeyStatus, OpenGeminiSettings } from "./speaking-client";
 
 const ProgressPage = lazy(() => import("./Progress"));
@@ -66,6 +67,7 @@ const BreakDialog = lazy(() =>
   import("./Relax").then(({ BreakDialog }) => ({ default: BreakDialog })),
 );
 const Study = lazy(() => import("./Study"));
+const AptisExam = lazy(() => import("./AptisExam"));
 const Knowledge = lazy(() => import("./Knowledge"));
 const EffectsGallery = lazy(() => import("./EffectsGallery"));
 
@@ -348,6 +350,7 @@ function Sections({
   onChoose,
   onMock,
   onMockSection,
+  onSampleSection,
 }: {
   level: Level;
   selected: Level;
@@ -357,6 +360,7 @@ function Sections({
   onChoose: (skill: Skill, level: Level) => void;
   onMock: (level: Level) => void;
   onMockSection: (skill: Skill, level: Level) => void;
+  onSampleSection: (skill: Skill, level: Level) => void;
 }) {
   return (
     <div className="sections-page">
@@ -410,14 +414,14 @@ function Sections({
           </IconBox>
           <div>
             <h2 id="mock-title">Đề mô phỏng Aptis General</h2>
-            <p>5 hợp phần · Bộ câu hỏi cố định · Phối hợp mức B1–C1</p>
+            <p>Đề 01 · 5 hợp phần · 162 phút theo cấu trúc Aptis ESOL General</p>
           </div>
           <button className="button button-primary" type="button" onClick={() => onMock(selected)}>
-            Làm cả đề <ArrowRight size={16} aria-hidden="true" />
+            Thi tính giờ cả đề <ArrowRight size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="mock-choices">
-          <span>Làm từng phần</span>
+          <span>Thi tính giờ từng hợp phần</span>
           <div className="mock-shortcuts chips" aria-label="Mở một phần mô phỏng">
             {skills.map((item) => (
               <button key={item.id} type="button" onClick={() => onMockSection(item.id, selected)}>
@@ -427,6 +431,17 @@ function Sections({
           </div>
         </div>
       </section>
+      <details className="transcript exam-samples">
+        <summary>Ôn cấu trúc từng hợp phần</summary>
+        <p>Làm bộ câu mẫu có giải thích, nghe lại và đối chiếu bài mẫu.</p>
+        <div className="chips">
+          {skills.map((item) => (
+            <button key={item.id} type="button" onClick={() => onSampleSection(item.id, selected)}>
+              {item.id === "grammar" ? "Core" : item.name}
+            </button>
+          ))}
+        </div>
+      </details>
       <section className="surface listening-resources" aria-labelledby="listening-resource-title">
         <IconBox tone="lilac"><Headphones size={22} /></IconBox>
         <div>
@@ -469,7 +484,9 @@ export default function App() {
   const [backup, setBackup] = useState<{ profile: Profile; progress: Progress }>();
   const gameMode = Boolean(profile.gameMode);
   const gameSound = gameMode && Boolean(profile.gameSound);
+  const isExam = activity && "format" in activity && activity.format === "exam";
   const quiet =
+    isExam ||
     activity?.type === "speaking" ||
     activity?.type === "listening" ||
     activity?.type === "placement" ||
@@ -576,7 +593,7 @@ export default function App() {
   }
   function beginMock(level: Level) {
     if (!ready) return;
-    start({ type: skills[0].id, level, format: "mock" }, "luyen-section");
+    start({ type: skills[0].id, level, format: "exam" }, "luyen-section");
     setMockIndex(0);
   }
   function continueMock() {
@@ -585,17 +602,17 @@ export default function App() {
     if (next === skills.length) {
       go("luyen-section");
       setNotice({
-        text: "Bạn đã hoàn thành phiên luyện tổng hợp! Xem từng bài trong Báo cáo & dữ liệu.",
+        text: "Đã hoàn thành đề. Bạn có thể xem các hợp phần trong Báo cáo & dữ liệu.",
       });
     } else {
       setMockIndex(next);
-      setActivity({ type: skills[next].id, level: activity.level, format: "mock" });
+      setActivity({ type: skills[next].id, level: activity.level, format: "exam" });
       window.scrollTo(0, 0);
     }
   }
   function saveResult(result: Result, seconds: number) {
     if (!activity) return;
-    play("finish");
+    if (!isExam) play("finish");
     const date = new Date();
     const attempt: Attempt = {
       ...result,
@@ -607,7 +624,8 @@ export default function App() {
           ? activity.level
           : (result.diagnostic?.productive[0]?.level ?? profile.level),
       type: activity.type,
-      ...("format" in activity && activity.format === "mock" ? { mock: true } : {}),
+      ...("format" in activity && activity.format ? { mock: true } : {}),
+      ...(isExam ? { examForm } : {}),
     };
     setProgress((current) => {
       const review = new Map(
@@ -617,7 +635,7 @@ export default function App() {
         }),
       );
       for (const { question, selected } of result.answers ?? []) {
-        if (selected !== question.correct) {
+        if (selected >= 0 && selected !== question.correct) {
           const key = questionKey(question);
           review.set(key, { key, question, due: dayKey(date), step: 0 });
         }
@@ -644,6 +662,12 @@ export default function App() {
     setProgress((current) => ({
       ...current,
       attempts: current.attempts.map((attempt) => attempt.id === attemptId ? { ...attempt, writingFeedback } : attempt),
+    }));
+  }
+  function saveWritingRevision(attemptId: string, writingRevision: WritingRevision) {
+    setProgress((current) => ({
+      ...current,
+      attempts: current.attempts.map((attempt) => attempt.id === attemptId ? { ...attempt, writingRevision } : attempt),
     }));
   }
   function reviewItem(item: ReviewItem) {
@@ -869,7 +893,18 @@ export default function App() {
               </p>
             }
           >
-            {activity ? (
+            {activity && isExam && "level" in activity && "format" in activity ? (
+              <AptisExam
+                key={`exam-${studyRun}-${activity.type}`}
+                skill={activity.type}
+                level={activity.level}
+                position={mockIndex}
+                onSave={saveResult}
+                onContinue={mockIndex === undefined ? () => go("luyen-section") : continueMock}
+                onExit={() => go("luyen-section")}
+                onSeen={markSeen}
+              />
+            ) : activity ? (
               <Study
                 key={`${studyRun}-${activity.type}`}
                 activity={activity}
@@ -920,6 +955,9 @@ export default function App() {
                 onChoose={(skill, level) => start({ type: skill, level })}
                 onMock={beginMock}
                 onMockSection={(skill, level) =>
+                  start({ type: skill, level, format: "exam" }, "luyen-section")
+                }
+                onSampleSection={(skill, level) =>
                   start({ type: skill, level, format: "mock" }, "luyen-section")
                 }
               />
@@ -943,6 +981,7 @@ export default function App() {
                 onAssessment={() => start({ type: "placement" }, "tien-do")}
                 onSpeakingFeedback={saveSpeakingFeedback}
                 onWritingFeedback={saveWritingFeedback}
+                onWritingRevision={saveWritingRevision}
                 onPractice={(skill, level) => start({ type: skill, level }, "luyen-section")}
                 onLesson={startDaily}
                 onReview={reviewItem}

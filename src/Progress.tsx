@@ -1,3 +1,4 @@
+import ExamReadiness from "./ExamReadiness";
 import AnswerFeedback from "./AnswerFeedback";
 import {
   ArrowRight,
@@ -23,7 +24,7 @@ import { questionTheory } from "./knowledge-data";
 import SpeakingAssessment from "./SpeakingAssessment";
 import WritingAssessment from "./WritingAssessment";
 import { savedWritingSubmission } from "./writing-task";
-import { isWritingSubmission, writingTotal, type WritingFeedback } from "./writing-feedback";
+import { isWritingSubmission, writingTotal, type WritingFeedback, type WritingRevision } from "./writing-feedback";
 import { savedSpeakingTask } from "./speaking-task";
 import { speakingTotal, type SpeakingFeedback } from "./speaking-feedback";
 import {
@@ -243,6 +244,7 @@ export default function Progress({
   onAssessment,
   onSpeakingFeedback,
   onWritingFeedback,
+  onWritingRevision,
   onPractice,
   onLesson,
   onReview,
@@ -256,6 +258,7 @@ export default function Progress({
   onAssessment: () => void;
   onSpeakingFeedback: (id: string, value: SpeakingFeedback) => void;
   onWritingFeedback: (id: string, value: WritingFeedback) => void;
+  onWritingRevision: (id: string, value: WritingRevision) => void;
   onPractice: (skill: Skill, level: Level) => void;
   onLesson: (day: number) => void;
   onReview: (item: ReviewItem) => void;
@@ -298,6 +301,7 @@ export default function Progress({
         <h1>Báo cáo & dữ liệu</h1>
         <p>Theo dõi việc học và quản lý dữ liệu được lưu trên thiết bị này.</p>
       </header>
+      <ExamReadiness attempts={progress.attempts} />
       <div className="metrics-grid progress-metrics">
         <div className="metric surface">
           <IconBox tone="amber">
@@ -493,7 +497,8 @@ export default function Progress({
                         {attempt.audio && <SavedSpeakingRecording attempt={attempt} onReport={onSpeakingFeedback} />}
                         {writing && isWritingSubmission(writing) && (
                           <WritingAssessment submission={writing} report={attempt.writingFeedback}
-                            onReport={(value) => onWritingFeedback(attempt.id, value)} />
+                            onReport={(value) => onWritingFeedback(attempt.id, value)} revision={attempt.writingRevision}
+                            onRevision={(value) => onWritingRevision(attempt.id, value)} />
                         )}
                         {attempt.answers && <AnswerSummary answers={attempt.answers} />}
                       </div>

@@ -4,10 +4,12 @@ import { geminiKeyStatus, OpenGeminiSettings, speakingFeedbackUrl } from "./spea
 import { asRecord } from "./speaking-feedback";
 import {
   isWritingFeedback,
+  isWritingSubmission,
   writingCriteria,
   writingTotal,
   writingWords,
   type WritingFeedback,
+  type WritingRevision,
   type WritingSubmission,
 } from "./writing-feedback";
 
@@ -15,18 +17,27 @@ export default function WritingAssessment({
   submission,
   report,
   onReport,
+  revision,
+  onRevision,
 }: {
   submission: WritingSubmission;
   report?: WritingFeedback;
   onReport: (report: WritingFeedback) => void;
+  revision?: WritingRevision;
+  onRevision?: (value: WritingRevision) => void;
 }) {
   const openSettings = useContext(OpenGeminiSettings);
   const pending = useRef<AbortController>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const [draft, setDraft] = useState<WritingSubmission>();
+  const [showRevision, setShowRevision] = useState(false);
+  const shown = showRevision && revision ? revision : { feedback: report, submission };
+  const activeReport = shown.feedback;
+  const activeSubmission = shown.submission;
   useEffect(() => () => pending.current?.abort(), []);
 
-  async function grade() {
+  async function grade(writing = submission, save: (value: WritingFeedback) => void = onReport) {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
@@ -40,7 +51,7 @@ export default function WritingAssessment({
       const response = await fetch(speakingFeedbackUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ writing: submission }),
+        body: JSON.stringify({ writing }),
         signal: controller.signal,
       });
       const data: unknown = await response.json().catch(() => null);
@@ -50,10 +61,10 @@ export default function WritingAssessment({
           typeof message === "string" ? message : "Chưa kết nối được dịch vụ chấm Writing.",
         );
       }
-      if (!isWritingFeedback(data) || data.notes.length !== submission.parts.length) {
+      if (!isWritingFeedback(data) || data.notes.length !== writing.parts.length) {
         throw new Error("Gemini trả về báo cáo Writing chưa đầy đủ.");
       }
-      if (!controller.signal.aborted) onReport(data);
+      if (!controller.signal.aborted) save(data);
     } catch (error) {
       if (!controller.signal.aborted) {
         setProblem(error instanceof Error ? error.message : "Chưa chấm được bài Writing.");
@@ -88,20 +99,140 @@ export default function WritingAssessment({
             {busy ? "Đang chấm Writing…" : report ? "Chấm lại Writing" : "Chấm Writing bằng Gemini"}
           </button>
         </div>
-        {problem && (
+        {problem && !draft && (
           <p role="alert" className="error-text">
             {problem}
           </p>
         )}
       </div>
-      {report && (
+      {report && onRevision && (
+        <div className="writing-versions">
+          {revision && (
+            <div className="chips" aria-label="Phiên bản Writing">
+              <button
+                type="button"
+                aria-pressed={!showRevision}
+                className={!showRevision ? "chip-active" : ""}
+                onClick={() => setShowRevision(false)}
+              >
+                Bản đầu · {writingTotal(report)}/100
+              </button>
+              <button
+                type="button"
+                aria-pressed={showRevision}
+                className={showRevision ? "chip-active" : ""}
+                onClick={() => setShowRevision(true)}
+              >
+                Bản sửa · {writingTotal(revision.feedback)}/100
+              </button>
+            </div>
+          )}
+          {!draft && (
+            <button
+              type="button"
+              className="button button-secondary"
+              disabled={busy}
+              onClick={() => setDraft(revision?.submission ?? submission)}
+            >
+              Viết lại bài
+            </button>
+          )}
+          {draft && (
+            <div className="writing-fields">
+              {draft.parts.map(({ prompt, answer }, index) => (
+                <label key={index}>
+                  <span className="field-label" lang="en">
+                    {prompt}
+                  </span>
+                  <textarea
+                    rows={4}
+                    value={answer}
+                    maxLength={6000}
+                    readOnly={busy}
+                    onChange={(event) => {
+                      const changed = event.currentTarget.value;
+                      setDraft({
+                        ...draft,
+                        parts: draft.parts.map((part, i) =>
+                          i === index ? { ...part, answer: changed } : part,
+                        ),
+                      });
+                    }}
+                  />
+                </label>
+              ))}
+              <div className="between exam-nav-actions">
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  disabled={busy}
+                  onClick={() => setDraft(undefined)}
+                >
+                  Đóng bản nháp
+                </button>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  disabled={
+                    busy ||
+                    !isWritingSubmission(draft) ||
+                    draft.parts.every(
+                      (part, i) =>
+                        part.answer.trim() ===
+                        (revision?.submission ?? submission).parts[i]?.answer.trim(),
+                    )
+                  }
+                  onClick={() =>
+                    void grade(draft, (feedback) => {
+                      onRevision({ submission: draft, feedback });
+                      setShowRevision(true);
+                      setDraft(undefined);
+                    })
+                  }
+                >
+                  Chấm và lưu bản sửa
+                </button>
+              </div>
+              {problem && (
+                <p className="error-text" role="alert">
+                  {problem}
+                </p>
+              )}
+            </div>
+          )}
+          {revision && (
+            <details className="transcript">
+              <summary>Đối chiếu câu trả lời</summary>
+              {submission.parts.map((original, i) => (
+                <div key={i} className="writing-compare">
+                  <div>
+                    <strong>Bản đầu</strong>
+                    <p className="attempt-text" lang="en">
+                      {original.answer || "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <strong>Bản sửa</strong>
+                    <p className="attempt-text" lang="en">
+                      {revision.submission.parts[i]?.answer || "—"}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </details>
+          )}
+        </div>
+      )}
+      {activeReport && (
         <div className="speaking-report">
           <div className="speaking-score-summary">
-            <strong className="speaking-score">{writingTotal(report)}/100</strong>
-            <span className="metadata">Điểm luyện Bloom</span>
+            <strong className="speaking-score">{writingTotal(activeReport)}/100</strong>
+            <span className="metadata">
+              Điểm luyện Bloom{activeSubmission.part ? ` · Part ${activeSubmission.part}` : ""}
+            </span>
           </div>
           <p className="speaking-priority">
-            <strong>Ưu tiên luyện</strong> {report.priority}
+            <strong>Ưu tiên luyện</strong> {activeReport.priority}
           </p>
           <div className="speaking-criteria">
             {writingCriteria.map(([id, label]) => (
@@ -109,22 +240,22 @@ export default function WritingAssessment({
                 <summary>
                   <strong>{label}</strong>
                   <span className="tag">
-                    {report.criteria[id].score === null
+                    {activeReport.criteria[id].score === null
                       ? "Không tính"
-                      : `${report.criteria[id].score}/4`}
+                      : `${activeReport.criteria[id].score}/4`}
                   </span>
                 </summary>
                 <div className="answer-detail-content">
-                  <p>{report.criteria[id].feedback}</p>
+                  <p>{activeReport.criteria[id].feedback}</p>
                 </div>
               </details>
             ))}
           </div>
-          {submission.parts.map((part, index) => (
+          {activeSubmission.parts.map((part, index) => (
             <details className="transcript" key={index}>
               <summary>
-                {submission.parts.length > 1 ? `Phản hồi ${index + 1}` : "Nhận xét bài viết"} ·{" "}
-                {writingWords(part.answer)} từ
+                {activeSubmission.parts.length > 1 ? `Phản hồi ${index + 1}` : "Nhận xét bài viết"}{" "}
+                · {writingWords(part.answer)} từ
                 {part.min !== undefined &&
                   part.max !== undefined &&
                   ` / gợi ý ${part.min}–${part.max}`}
@@ -132,10 +263,10 @@ export default function WritingAssessment({
               <p lang="en">
                 <strong>{part.prompt}</strong>
               </p>
-              <p>{report.notes[index]}</p>
-              {report.corrections.some((item) => item.part === index) && (
+              <p>{activeReport.notes[index]}</p>
+              {activeReport.corrections.some((item) => item.part === index) && (
                 <ul className="speaking-corrections">
-                  {report.corrections
+                  {activeReport.corrections
                     .filter((item) => item.part === index)
                     .map((item, i) => (
                       <li key={i}>

@@ -1,12 +1,17 @@
-# Đối chiếu tài liệu kế hoạch với Bloom English
+# Phạm vi Bloom English · Chuẩn hóa Aptis
 
-Bảng dưới ghi phạm vi hiện tại của Bloom English.
+| Hạng mục | Hiện có |
+| --- | --- |
+| Đề tính giờ 01 | Core 50 câu với 25 câu Grammar và 5 nhóm Vocabulary. Reading gồm 5 ô điền, hai văn bản xếp câu, 7 câu ghép quan điểm và 7 câu ghép tiêu đề với 8 lựa chọn. |
+| Listening | 17 nhiệm vụ, 20 bản ghi từ kịch bản tự biên soạn. Thi tính giờ phát ở tốc độ gốc, tối đa hai lượt mỗi bản ghi. Kho luyện có tốc độ điều chỉnh và transcript. |
+| Writing và Speaking | Writing dùng một đồng hồ 50 phút và tự nộp phần đã nhập. Speaking tự thu âm riêng từng lượt; Part 4 có 60 giây chuẩn bị và 120 giây nói. Mở bài đã lưu để nhờ Gemini nhận xét theo Part. |
+| Kiến thức | Mở rộng câu điều kiện hỗn hợp, thì, động từ khuyết thiếu, mạo từ, quan hệ, mẫu động từ, word families, Writing và phát âm. |
+| Báo cáo | Số câu đúng theo đề tính giờ, dựa trên lượt đầu của từng đề. Writing và Speaking có nhận xét Gemini khi người học yêu cầu. Trong báo cáo, Writing hỗ trợ viết lại, chấm lại và đối chiếu với bản đầu. Điểm Bloom là điểm luyện tập. |
+| Luyện tập và lưu trữ | Ôn theo hợp phần, trợ giúp, Game Mode, ôn cách quãng, sao lưu JSON. Bản thu và bài viết lưu trên thiết bị. |
 
-| Mục                                     | Hiện có                                                                                                                                                                                        | Giới hạn                                                                                                       |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| 2.1, 4.3 · Trải nghiệm lần đầu          | Chọn mục tiêu hoặc làm bài đánh giá; thiết lập B1/B2/C1 và 15/20/30 phút, lưu trên thiết bị. Trang Hôm nay hiển thị thời gian của các lượt đã lưu.                                             | Người đã có hồ sơ hoặc lịch sử không bị buộc thiết lập lại. Mốc thời gian không phải thời gian học tối thiểu.  |
-| 2.2 · Core và Reading                   | Core 25 câu Grammar + 25 câu Vocabulary. Reading có 4 phần, hai bài xếp câu, bốn nhân vật và một bài dài; mỗi tiêu đề chỉ được gán cho một đoạn.                                               | Ngân hàng và số lượng câu Reading chưa mô phỏng toàn bộ đề chính thức.                                         |
-| 2.2 · Listening, Writing và Speaking    | Phát hội thoại với tốc độ chỉnh được, xem lời thoại sau khi nộp. Writing có ô riêng và bộ đếm từ. Speaking có tranh, ghi âm, đồng hồ tùy chọn cho từng câu và mốc chuẩn bị/trình bày ở Part 4. | Audio tổng hợp; đồng hồ không tự khởi động, thu âm hoặc nộp.                                                   |
-| 2.3, 2.4 · Kiến thức và học hằng ngày | 26 chủ điểm có lọc và đánh dấu, 21 bài hằng ngày, trợ giúp trong lúc làm. Luyện nhanh và Luyện Section dùng kho câu chưa gặp, có bài theo lý thuyết đang đọc. | Kho có giới hạn. Bạn có thể đổi mức hoặc chủ động ôn lại khi đã mở hết câu mới. |
-| 2.5 · Báo cáo                           | Phân tích theo nhóm bài, xu hướng, lỗi lặp, gợi ý luyện tiếp và xuất văn bản.                                                                                                                  | Chỉ gợi ý mức ôn khi đủ mẫu; không có quy đổi chính thức sang Aptis/CEFR. Nói và Viết không được chấm tự động. |
-| 2.6, 2.7, 4.2 · Trải nghiệm và riêng tư | Khoảng nghỉ, mini-game, giao diện tối, nút chuyển động trên thanh đầu trang, lưu cục bộ và sao lưu JSON.                                                                                       | Tôn trọng tùy chọn giảm chuyển động của hệ thống.                                                              |
+Audio đề 01 dùng giọng tổng hợp Kokoro. Bloom hiện có một bộ đề tính giờ đầy đủ. Kho mục tiêu 10–20 đề, giáo trình 159 bài, bộ đối chứng giáo viên và lộ trình thích ứng 4–12 tuần cần phát triển tiếp.
+
+## Nguồn tham chiếu
+
+- [British Council · Prepare for Aptis ESOL General](https://www.britishcouncil.org/exam/english/aptis/prepare-general)
+- [Hội đồng Anh Việt Nam · Aptis ESOL General](https://www.britishcouncil.vn/thi/aptis/cac-phien-ban/thong-dung)

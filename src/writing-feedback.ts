@@ -16,6 +16,7 @@ export type WritingSubmission = {
   prompt: string;
   level: "B1" | "B2" | "C1";
   limit: string;
+  part?: number;
   parts: WritingPart[];
 };
 
@@ -26,6 +27,14 @@ export type WritingFeedback = {
   priority: string;
   corrections: Array<{ part: number; original: string; better: string; why: string }>;
 };
+
+export type WritingRevision = { submission: WritingSubmission; feedback: WritingFeedback };
+
+export function isWritingRevision(value: unknown): value is WritingRevision {
+  const revision = asRecord(value);
+  return Boolean(revision && isWritingSubmission(revision.submission) &&
+    isWritingFeedback(revision.feedback) && revision.submission.parts.length === revision.feedback.notes.length);
+}
 
 function validText(value: unknown, max: number) {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max;
@@ -45,6 +54,7 @@ export function isWritingSubmission(value: unknown): value is WritingSubmission 
     submission &&
     validText(submission.prompt, 4000) &&
     validText(submission.limit, 150) &&
+    (submission.part === undefined || (typeof submission.part === "number" && [1, 2, 3, 4].includes(submission.part))) &&
     (submission.level === "B1" || submission.level === "B2" || submission.level === "C1") &&
     Array.isArray(submission.parts) &&
     submission.parts.length >= 1 &&

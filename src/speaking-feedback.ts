@@ -8,7 +8,7 @@ export const speakingCriteria = [
 ] as const;
 
 export type SpeakingCriterion = (typeof speakingCriteria)[number][0];
-export type SpeakingTaskContext = { prompt: string; visuals?: string; level: "B1" | "B2" | "C1" };
+export type SpeakingTaskContext = { prompt: string; visuals?: string; part?: number; question?: number; level: "B1" | "B2" | "C1" };
 export type SpeakingItem = {
   score: number | null;
   feedback: string;
@@ -47,7 +47,9 @@ export function isSpeakingTask(value: unknown): value is SpeakingTaskContext {
     item &&
     text(item.prompt, 4000) &&
     (item.level === "B1" || item.level === "B2" || item.level === "C1") &&
-    (item.visuals === undefined || text(item.visuals, 2000, true)),
+    (item.visuals === undefined || text(item.visuals, 2000, true)) &&
+    (item.part === undefined || [1, 2, 3, 4].includes(Number(item.part)) && typeof item.part === "number") &&
+    (item.question === undefined || [1, 2, 3].includes(Number(item.question)) && typeof item.question === "number"),
   );
 }
 

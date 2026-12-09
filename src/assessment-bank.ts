@@ -9,6 +9,8 @@ import { tagQuestion } from "./knowledge-data";
 import { dialogues } from "./exam-listening";
 import { practiceListening } from "./practice-listening";
 
+import { strictListeningClips } from "./strict-listening";
+
 export type Clip = { id: string; transcript: string; keywords: string[]; questions: Question[] };
 
 function clip(id: string, transcript: string, keywords: string[], questions: Question[]): Clip {
@@ -760,6 +762,7 @@ export function taggedAssessmentGroup(skill: "grammar" | "reading" | "listening"
 }
 
 export const audioBank = Object.fromEntries([
+  ...strictListeningClips.map((item) => [item.id, item] as const),
   ...Object.entries(listening),
   ...Object.values(listeningBank)
     .flat()

@@ -1,0 +1,65 @@
+.exam-page :is(.exam-task, .exam-intro, .exam-result) {
+  display: grid;
+  gap: 13px;
+}
+.exam-page .exam-toolbar,
+.exam-nav-actions,
+.exam-intro .between {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.exam-clock {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 9px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-deep);
+  background: var(--accent-softer);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}
+.exam-navigation,
+.exam-questions {
+  display: grid;
+  gap: 7px;
+}
+.exam-navigation span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.exam-page select {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 9px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+}
+.exam-questions label {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  border-radius: 8px;
+}
+.exam-task .exam-source {
+  max-height: min(48vh, 390px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: pre-line;
+}
+.exam-recordings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.exam-result > .button {
+  justify-self: start;
+}
+.exam-nav-actions {
+  justify-content: flex-end;
+}

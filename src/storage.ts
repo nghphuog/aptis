@@ -12,7 +12,7 @@ import {
 import type { Diagnostic } from "./assessment";
 import { isSpeakingFeedback, isSpeakingTask, type SpeakingFeedback, type SpeakingTaskContext } from "./speaking-feedback";
 
-import { isWritingFeedback, isWritingSubmission, type WritingFeedback, type WritingSubmission } from "./writing-feedback";
+import { isWritingFeedback, isWritingSubmission, isWritingRevision, type WritingFeedback, type WritingSubmission, type WritingRevision } from "./writing-feedback";
 
 export type Profile = {
   level: Level;
@@ -39,11 +39,13 @@ export type Attempt = {
   audio?: Blob;
   diagnostic?: Diagnostic;
   mock?: boolean;
+  examForm?: string;
   taskMeta?: ItemMeta;
   speakingTask?: SpeakingTaskContext;
   speakingFeedback?: SpeakingFeedback;
   writingSubmission?: WritingSubmission;
   writingFeedback?: WritingFeedback;
+  writingRevision?: WritingRevision;
 };
 
 export type ReviewItem = { key: string; question: Question; due: string; step: number };
@@ -250,7 +252,7 @@ function isQuestion(value: unknown): value is Question {
     (value.meta === undefined || isItemMeta(value.meta)) &&
     (value.audioId === undefined ||
       (typeof value.audioId === "string" &&
-        /^(?:B[12]|C1|(?:b[12]|c1)-[a-z0-9-]{1,40})$/.test(value.audioId)))
+        /^(?:B[12]|C1|(?:b[12]|c1)-[a-z0-9-]{1,40}|exam[0-9]{2}-listening-[0-9]{2})$/.test(value.audioId)))
   );
 }
 
@@ -327,6 +329,7 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
     (value.text === undefined || typeof value.text === "string") &&
     (value.checklist === undefined || strings(value.checklist)) &&
     (value.mock === undefined || typeof value.mock === "boolean") &&
+    (value.examForm === undefined || (typeof value.examForm === "string" && value.examForm.length <= 100)) &&
     (value.speakingTask === undefined ||
       ((value.type === "speaking" || value.type === "placement") && isSpeakingTask(value.speakingTask))) &&
     (value.speakingFeedback === undefined ||
@@ -335,6 +338,8 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
       ((value.type === "writing" || value.type === "placement") && isWritingSubmission(value.writingSubmission))) &&
     (value.writingFeedback === undefined ||
       ((value.type === "writing" || value.type === "placement") && isWritingFeedback(value.writingFeedback))) &&
+    (value.writingRevision === undefined ||
+      ((value.type === "writing" || value.type === "placement") && isWritingRevision(value.writingRevision))) &&
     (value.taskMeta === undefined ||
       (isItemMeta(value.taskMeta) && value.taskMeta.skill === value.type)) &&
     (value.diagnostic === undefined ||
@@ -348,8 +353,8 @@ function isArchivedAttempt(value: unknown): value is ArchivedAttempt {
           (answer) =>
             record(answer) &&
             isQuestion(answer.question) &&
-            nonNegative(answer.selected) &&
-            answer.selected < answer.question.choices.length,
+            (answer.selected === -1 || (nonNegative(answer.selected) &&
+              Number.isInteger(answer.selected) && answer.selected < answer.question.choices.length)),
         )))
   );
 }

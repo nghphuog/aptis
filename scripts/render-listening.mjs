@@ -13,6 +13,8 @@ const server = await createServer({ configFile: false, server: { middlewareMode:
 try {
   const { audioBank } = await server.ssrLoadModule("/src/assessment-bank.ts");
   const { dialogueIntroductions, dialogueLines } = await server.ssrLoadModule("/src/exam-listening.ts");
+  const { strictAudioScripts } = await server.ssrLoadModule("/src/strict-listening.ts");
+  const exam = new Map(strictAudioScripts.map((clip) => [clip.id, clip]));
   const { practiceAudioScripts } = await server.ssrLoadModule("/src/practice-listening.ts");
   const practice = new Map(practiceAudioScripts.map((clip) => [clip.id, clip]));
   const voices = ["bf_emma", "bm_george", "af_heart", "am_michael", "bf_isabella", "am_fenrir"];
@@ -25,6 +27,7 @@ try {
   if (requested.some((id) => !ids.includes(id))) throw new Error("Unknown audio ID");
   const clips = ids.flatMap((id, index) => {
     if (requested.length && !requested.includes(id)) return [];
+    if (exam.has(id)) return [exam.get(id)];
     const level = id.slice(0, 2).toUpperCase();
     if (dialogueLines[id]) {
       return [{

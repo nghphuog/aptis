@@ -28,6 +28,7 @@ export function writingSubmission(
         ? [task.prompt, ...task.fields.map((field) => field.prompt)].join("\n")
         : task.prompt,
     limit: task.limit,
+    part: Number(task.title.match(/^Part ([1-4])\b/i)?.[1]) || undefined,
     level: task.meta?.level ?? level,
     parts:
       task.fields && responses

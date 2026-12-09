@@ -76,7 +76,7 @@ export type Activity =
   | { type: "daily"; day: number; replay?: boolean }
   | { type: "placement" }
   | { type: "mixed"; level: Level; size: number; theoryId?: string; replay?: boolean }
-  | { type: Skill; level: Level; format?: "mock"; replay?: boolean };
+  | { type: Skill; level: Level; format?: "mock" | "exam"; replay?: boolean };
 export type Result = Pick<
   Attempt,
   | "title"
@@ -119,7 +119,7 @@ function AnswerSummary({ answers }: { answers: Answer[] }) {
               </ol>
             )}
             <p>
-              Bạn chọn: <strong>{question.choices[selected]}</strong>
+              Bạn chọn: <strong>{selected < 0 ? "Bỏ trống" : question.choices[selected]}</strong>
             </p>
             <p>
               Đáp án: <strong>{question.choices[question.correct]}</strong>
