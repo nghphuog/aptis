@@ -639,9 +639,9 @@ export const examWriting: OpenTask[] = [
 ];
 
 const pictures = {
-  workshop: {
-    path: "images/bike-repair-speaking.webp",
-    alt: "Hai người đang làm việc với một chiếc xe đạp trong xưởng sửa xe.",
+  desk: {
+    path: "images/bloom-desk.webp",
+    alt: "Bàn cạnh cửa sổ với sách mở và tách màu xanh.",
   },
   group: {
     path: "images/group-study.svg",
@@ -659,14 +659,14 @@ const speakingParts: OpenTask[] = [
       "Tell me about an activity you do after work or class.\nDescribe a place in your neighbourhood that you visit often.\nWhat do you usually do when the weather is bad?",
   },
   {
-    title: "Part 2 · Learning by doing",
+    title: "Part 2 · Reading and study habits",
     limit: "45 giây mỗi câu",
     guide: "",
     phrases: [],
     sample: "",
     prompt:
-      "Describe what you can see in this picture.\nTell me about a practical skill you have learned.\nWhy do some people prefer to learn by watching someone else?",
-    images: [pictures.workshop],
+      "Describe what you can see in this picture.\nTell me about a place where you like to read or study.\nWhy do some people prefer to study away from home?",
+    images: [pictures.desk],
   },
   {
     title: "Part 3 · Two ways to learn",
@@ -675,8 +675,8 @@ const speakingParts: OpenTask[] = [
     phrases: [],
     sample: "",
     prompt:
-      "Compare how the people in the two pictures are learning.\nWhat challenges might people face in each setting?\nWhich of these settings would you choose for a task that was new to you, and why?",
-    images: [pictures.workshop, pictures.group],
+      "Compare the two places for learning shown in the pictures.\nWhat challenges might people face in each setting?\nWhich of these settings would you choose for a task that was new to you, and why?",
+    images: [pictures.desk, pictures.group],
   },
   {
     title: "Part 4 · Sharing resources",
